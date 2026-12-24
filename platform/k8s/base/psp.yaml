@@ -4,16 +4,28 @@ metadata:
   name: psp-alpha
   labels: { app.kubernetes.io/name: psp-alpha, app.kubernetes.io/part-of: openupi-app, openupi/role: psp }
 spec:
-  replicas: 1
-  # One writer to the gateway's database: a rolling update would run the old and the new pod
-  # side by side and let both save orders. Recreate stops the old pod first (ADR-032).
-  strategy: { type: Recreate }
+  # One pod leads and the other passes requests to it, ready to take over (ADR-109). The database
+  # refuses writes from a pod that no longer leads, so an old and a new pod may run side by side.
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
   selector:
     matchLabels: { app.kubernetes.io/name: psp-alpha }
   template:
     metadata:
       labels: { app.kubernetes.io/name: psp-alpha, app.kubernetes.io/part-of: openupi-app, openupi/role: psp }
     spec:
+      # A stopping pod finishes open requests (15 s) and its background work, then hands over.
+      terminationGracePeriodSeconds: 40
+      # On different nodes when there are two, so one node cannot take both.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector: { matchLabels: { app.kubernetes.io/name: psp-alpha } }
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -48,6 +60,11 @@ spec:
             # The address customers reach checkout and payment links at (the ingress host; see ingress.yaml).
             - { name: GATEWAY_PUBLIC_URL, value: "https://pay.openupi.example" }
             - { name: GATEWAY_POSTGRES_URL, valueFrom: { secretKeyRef: { name: db-url-psp, key: url } } }
+            # Two copies (above). They reach each other by pod IP on the same two ports.
+            - { name: PSP_HA, value: "true" }
+            - { name: PSP_HA_HOST, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+            - { name: AUTH_KEY, valueFrom: { secretKeyRef: { name: psp-keys, key: auth } } }
+            - { name: AGENT_RECORD_KEY, valueFrom: { secretKeyRef: { name: psp-keys, key: records } } }
             # The back office's console reads a summary of the shops over the protocol port with this token.
             - { name: GATEWAY_OPS_TOKEN, valueFrom: { secretKeyRef: { name: gateway-ops, key: token } } }
           # A cold start can wait up to DB_CONNECT_TIMEOUT (2m) for its database or Temporal
@@ -71,6 +88,16 @@ spec:
         - { name: merchants, secret: { secretName: psp-merchants, defaultMode: 0440 } }
         - { name: identity, secret: { secretName: identity-psp-alpha, defaultMode: 0440 } }
         - { name: sign, secret: { secretName: sign-keyring, defaultMode: 0440 } }
+---
+# A node drain must leave one pod running.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: psp-alpha
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: psp-alpha }
 ---
 apiVersion: v1
 kind: Service

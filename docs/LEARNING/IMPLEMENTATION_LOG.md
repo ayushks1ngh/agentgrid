@@ -717,3 +717,12 @@ _TODO_
 - **Constant polling defeats a database that bills by the hour.** It never slept, and used a month's free hours in 19 days.
 - **Shut the hosting down before deleting the keys.** The other way round leaves a server running that nobody can stop from here.
 - **Stopped containers keep their environment.** Three old ones still held keys after the key files were gone.
+
+## 2026-12-25 (ADR-109, several copies of the PSP)
+- **Count before choosing.** "Turn locks into row locks" sounded like the right design until it was counted: 280 places, all moving money. A lease and a fence give what was wanted (no outage, nothing lost) and leave that code alone.
+- **A lease needs a fence.** A process can freeze after checking that it leads and write after somebody else took over. Only a check inside the write itself closes that.
+- **The fence needs a lock as well.** Without the share lock, a write that began before a takeover could land after the new leader had read.
+- **Stop at every write.** The crash tests cut the store off after 0, 1, 2 ... writes and start a new process each time. That covers every crash point, including ones nobody thought of.
+- **A JSON column does not keep bytes.** `jsonb` may reorder what it is given, which breaks a signature over the text. Signed records are stored as bytes.
+- **"Goodbye" comes before hanging up.** In one run of two, a planned handover failed one request: a standby had used an open connection just as the leader closed it, and could not know if the request had been read. The leader now turns the others away for half a second first.
+- **A test network needs the real one's repairs.** Two orders seemed lost. They were DEEMED at a test switch that had no recovery loop.

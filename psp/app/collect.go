@@ -77,6 +77,7 @@ func (a *App) RequestMoney(ctx context.Context, in CollectInput) (CollectItem, e
 	a.mu.Lock()
 	a.collects[item.Key] = &item
 	a.mu.Unlock()
+	_ = a.keepCollect(item.Key) // the switch has the request either way
 	return item, nil
 }
 
@@ -86,13 +87,16 @@ func (a *App) NotifyCollect(_ context.Context, req *connect.Request[openupiv1.No
 	n := req.Msg
 	id := n.GetHeader().GetTxnId()
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	key := "in:" + id
 	if _, seen := a.collects[key]; !seen {
 		item := &CollectItem{ID: id, Key: key, Direction: "incoming", Payer: n.PayerVpa, Payee: n.PayeeVpa, Amount: n.GetAmount().GetMinorUnits(),
 			Note: n.Note, State: "PENDING", ExpiresAt: n.GetExpiresAt().AsTime(), CreatedAt: a.now()}
 		item.Message = collectMessage(item)
 		a.collects[key] = item
+	}
+	a.mu.Unlock()
+	if err := a.keepCollect(key); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err) // the switch delivers it again
 	}
 	return connect.NewResponse(&openupiv1.NotifyCollectResponse{Header: &openupiv1.Header{ApiVersion: "v1", TxnId: id, MsgId: n.GetHeader().GetMsgId(), ParticipantId: a.cfg.ID}}), nil
 }
@@ -121,6 +125,7 @@ func (a *App) RespondToCollect(ctx context.Context, key string, approve bool, pi
 		Header:  &openupiv1.Header{ApiVersion: "v1", TxnId: it.ID, MsgId: fmt.Sprintf("r%d", a.now().UnixNano()), ParticipantId: a.cfg.ID, SentAt: timestamppb.New(a.now())},
 		Approve: approve, EncryptedPinBlock: []byte(pin),
 	}))
+	defer a.keepCollect(key) // after the unlock below
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	it.Error = ""
@@ -151,6 +156,7 @@ func (a *App) RefreshCollect(ctx context.Context, key string) (CollectItem, erro
 	resp, err := a.switchc.GetCollectStatus(ctx, connect.NewRequest(&openupiv1.GetCollectStatusRequest{
 		Header: &openupiv1.Header{ApiVersion: "v1", TxnId: it.ID, MsgId: fmt.Sprintf("s%d", a.now().UnixNano()), ParticipantId: a.cfg.ID},
 	}))
+	defer a.keepCollect(key)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err != nil {

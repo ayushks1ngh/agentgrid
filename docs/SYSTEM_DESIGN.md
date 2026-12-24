@@ -1,14 +1,12 @@
 # System design: how Agentgrid scales
 
-Status: **proposed**, 2026-12-24 (ADR-104); stage 0 is built (ADR-105). `ARCHITECTURE.md` describes what runs today. This file says what stops it scaling, what it should become, and in what order.
+Status: **proposed**, 2026-12-24 (ADR-104); stages 0 and 1 are built (ADR-105, ADR-107), and stage 2 in another form (ADR-109, section 3.1). `ARCHITECTURE.md` describes what runs today. This file says what stops it scaling, what it should become, and in what order.
 
 ## 1. The verdict
 
 The switch is designed to scale and mostly does: cells that share nothing, a stateless router, the cell in every `txnId`, an outbox, and recovery that has been tested by killing things. Keep all of it.
 
-**The PSP is the limit.** It is one process that keeps every shop's orders, keys, links, invoices and agents in memory behind one lock, and uses Postgres as a save file. It cannot run as two copies, so it cannot scale out, survive a crash without an outage, or deploy without one. Everything a customer touches goes through it.
-
-So the plan is not "more cells". It is: make the PSP stateless, finish the switch's shared parts, then add capacity by turning a dial.
+**The PSP was the limit.** One process kept every shop's orders, keys, links, invoices and agents in memory behind one lock, and used Postgres as a save file. It could not run as two copies, so it could not survive a crash or be updated without an outage. Since ADR-109 it can: one copy leads and others take over. **What remains:** the leading copy still does all the work for its shops, so one PSP carries what one process can. More than that means more PSPs, each with its own shops.
 
 ## 2. What was found
 
@@ -27,10 +25,10 @@ So the plan is not "more cells". It is: make the PSP stateless, finish the switc
 
 | # | Limit | Evidence |
 |---|---|---|
-| L1 | One PSP process. Two would overwrite each other's orders; the Kubernetes policy test enforces one. | Read: `OrderStore`, `platform/k8s/base/psp.yaml` |
+| L1 | One PSP process. Two would overwrite each other's orders. **Fixed for outages (ADR-109):** a standby takes over. Not for throughput: one copy still does the work. | Read: `OrderStore`, `platform/k8s/base/psp.yaml` |
 | L2 | One lock for every shop, held during the database write. While one order saves, no other shop's order moves. | Read: `save` runs under `gmu` |
-| L3 | Each payment callback scans every order under that lock. With 1,000 orders: 0.01 ms. With 100,000: 27 ms. With 300,000: 47 ms. **Fixed** with an index by transaction id. Reports and the 5-second pass still scan every order. | Run |
-| L4 | Webhooks: 16 per pass, one pass every 5 seconds, so **about 3 a second for all shops**. | Read: `ordersPerTick`, `RunGateway` |
+| L3 | Each payment callback scans every order under that lock. With 1,000 orders: 0.01 ms. With 100,000: 27 ms. With 300,000: 47 ms. **Fixed** with an index by transaction id. The 5-second pass reads only orders with work left (ADR-109). Reports still scan every order. | Run |
+| L4 | Webhooks: 16 per pass, one pass every 5 seconds, so **about 3 a second for all shops**. **Fixed (ADR-109):** up to 64 at once, 8 to one address, sent as soon as they are made. | Read: `ordersPerTick`, `RunGateway` |
 | L5 | A successful payment makes 21 database round trips one after another: 1 to create it, then 5 state changes of 4 each. Production's server is in Mumbai and its database in Singapore, so each trip crosses countries. **Fixed (ADR-107):** 6 statements. | Read: `switch/pgstore` `Create`, `Save` |
 | L6 | Past its knee a cell gets worse: 350/s is fine, but offered 700/s it answers 239/s. Nothing refuses work early. | Run earlier: `LOAD.md` |
 | L7 | Adding a cell moves payers: the cell is `hash % number of cells`, so going from 2 to 3 moves about two thirds of them, away from their velocity counters. | Read: `cellFor` |
@@ -78,7 +76,19 @@ Four rules make it scale:
 3. **The payment path calls only its own cell and the two banks.** The control plane can be down and payments continue on the last snapshot.
 4. **Every queue has a limit, and work is refused before money moves, never after.**
 
-### 3.1 PSP: stateless web, separate workers
+### 3.1 PSP: a leader, standbys, and more PSPs
+
+**Built (ADR-109).** Several copies share one database. One holds a lease and does the work; the others pass requests to it. State that lived only in memory is stored, and whatever stops money moving twice is stored *before* the money moves. The database refuses writes from a copy that has been replaced.
+
+| | |
+|---|---|
+| Planned update | No request fails; some wait about a second |
+| The leader dies | Requests wait until its lease runs out (6 s), then go on |
+| The leader freezes and wakes | Its writes are refused and it restarts |
+| More load than one process carries | Another PSP with its own id, database and address, holding other shops. Moving a shop between PSPs is not built |
+
+**The plan before that, kept for whoever outgrows it.** It lets every copy work at once, at the price of rewriting about 280 locked sections of payment code:
+
 
 - **Postgres becomes the truth.** Split the one JSON document into rows: `orders`, `attempts` (unique on `txn_id`, which removes the scan in L3), `refunds`, `webhook_deliveries`, and a table for each kind that is listed or searched. Rarely queried fields stay in JSON.
 - **Locks become row locks.** `gmu` protects check-then-act sequences, such as "not cancelled, so record an attempt". Each becomes one short transaction with `SELECT ... FOR UPDATE` on that order. **The attempt is still committed before the payment is sent**, and no transaction is held open during a network call.
@@ -147,14 +157,14 @@ Each stage is useful alone, and the next starts on a trigger, not a date.
 |---|---|---|---|
 | **0. Stop losing data** | B1 to B4 and the DR runbook: **done**. Left: deploy it, and the first production backup and drill | 5,000 orders survive a restart; a bank restart keeps its balances | Now |
 | **1. Cheap speed and sight** | **Built (ADR-107)**; the goal still needs a run on a quiet machine (`docs/LOAD.md`). One-statement state change; batched relay; admission control; metrics for rate, errors, latency, queue age, lock and pool waits | Offered twice its safe rate, a cell still answers its safe rate | Now |
-| **2. Stateless PSP** | Tables, row locks, workers, shared nonces and challenges; then two copies | Killing a PSP mid-payment loses nothing and shops see no outage; one slow shop delays nobody | Now: this is the main work |
+| **2. A PSP that survives** | **Built (ADR-109):** a leader and standbys, all state stored, webhooks apart | Killing a PSP mid-payment loses nothing; one slow shop delays nobody: both tested | Done |
 | **3. Highly available, in India** | Managed Postgres with a standby in an Indian region; managed Kafka; Kubernetes across zones, using the manifests already here | A zone can be switched off during a load test | Before the first real-money shop |
 | **4. Many cells** | Control plane, bucket map, moving buckets, partitions and archive | A cell is added under load and no limit is bypassed | A cell passes 50% of its safe rate at peak |
 | **5. Second region, PSP shards** | Standby region with practised failover; shops split over databases | Failover drill meets its target, and reconciliation accounts for every payment | Contracts or volume require it |
 
-**Stay on the one server through stages 0 to 2.** A cluster would add cost and moving parts without adding capacity, because the PSP could not use it.
+**A second server now buys availability**, since the PSP can use it. It does not buy PSP throughput.
 
-### Moving the PSP without stopping it
+### Moving the PSP to rows, if it is ever needed
 
 1. Add the tables and write to both the document and the rows.
 2. Copy old orders across; compare the two nightly until they agree.

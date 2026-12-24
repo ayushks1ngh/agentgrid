@@ -76,6 +76,8 @@ type Payment struct {
 	sends  int       // times it was sent to the switch
 	sentAt time.Time // the last of them
 	closed bool      // the switch never had it, so no money moved; it must never be sent again
+	// restored: read from the store after a restart, so its PIN is gone and only the switch knows more.
+	restored bool
 }
 
 // Config is the PSP's wiring.
@@ -138,6 +140,11 @@ type App struct {
 
 	gmu           waitMutex // guards the gateway's orders; never held while taking mu
 	orders        map[string]*Order
+	open          map[string]*Order     // orders the tick has work for: a small part of them all
+	owing         map[string]*Order     // orders with a webhook still to deliver
+	swept         time.Time             // when open and owing were last rebuilt from every order
+	sending       map[string]int        // webhooks on their way now, by receiver
+	hookWake      chan struct{}         // a webhook was queued
 	byRef         map[string]string     // merchant id + "/" + merchant order id -> order id
 	byTxn         map[string]*Order     // a payment attempt's transaction id -> its order
 	gkeys         map[string]*KeyRecord // keys shops issued themselves, by hash
@@ -158,6 +165,8 @@ type App struct {
 	sellers       map[string]*Seller
 	offers        map[string]*Offer
 
+	saver stateSaver // what must survive a crash (ADR-109)
+
 	svc *servicesState // bills, scheduled payments and points (ADR-037)
 	m   instruments    // what this PSP counts (ADR-107)
 }
@@ -173,7 +182,7 @@ func New(cfg Config, sw openupiv1connect.SwitchServiceClient, now func() time.Ti
 	if now == nil {
 		now = time.Now
 	}
-	return &App{cfg: cfg, switchc: sw, sandboxc: newSandboxClient(now), now: now, payments: map[string]*Payment{}, collects: map[string]*CollectItem{}, mandates: map[string]*MandateItem{}, orders: map[string]*Order{}, byRef: map[string]string{}, byTxn: map[string]*Order{}, gkeys: map[string]*KeyRecord{}, retire: map[string]time.Time{}, links: map[string]*Link{}, linkRef: map[string]string{}, shopSettings: map[string]*ShopSettings{}, refundReqs: map[string]*RefundRequest{}, customers: map[string]*Customer{}, products: map[string]*Product{}, invoices: map[string]*Invoice{}, plans: map[string]*SubPlan{}, subs: map[string]*Subscription{}, sellers: map[string]*Seller{}, offers: map[string]*Offer{}, svc: newServicesState(), dev: deviceState{keys: map[string][]authn.Passkey{}, challenges: map[string]devChallenge{}},
+	return &App{cfg: cfg, switchc: sw, sandboxc: newSandboxClient(now), now: now, payments: map[string]*Payment{}, collects: map[string]*CollectItem{}, mandates: map[string]*MandateItem{}, orders: map[string]*Order{}, open: map[string]*Order{}, owing: map[string]*Order{}, sending: map[string]int{}, hookWake: make(chan struct{}, 1), byRef: map[string]string{}, byTxn: map[string]*Order{}, gkeys: map[string]*KeyRecord{}, retire: map[string]time.Time{}, links: map[string]*Link{}, linkRef: map[string]string{}, shopSettings: map[string]*ShopSettings{}, refundReqs: map[string]*RefundRequest{}, customers: map[string]*Customer{}, products: map[string]*Product{}, invoices: map[string]*Invoice{}, plans: map[string]*SubPlan{}, subs: map[string]*Subscription{}, sellers: map[string]*Seller{}, offers: map[string]*Offer{}, svc: newServicesState(), dev: deviceState{keys: map[string][]authn.Passkey{}, challenges: map[string]devChallenge{}},
 		rails: append(append([]Rail{}, cfg.Gateway.Rails...), &SEPASandbox{Now: now})} // rails beyond UPI (ADR-069); the sandbox takes test mode only
 }
 
@@ -272,6 +281,15 @@ func (a *App) checkInput(in Input) (int64, error) {
 // answer in time the payment is returned with an Error and can be retried: a
 // retry reuses the same txnId and msgId, so the switch cannot pay twice.
 func (a *App) Pay(ctx context.Context, in Input) (Payment, error) {
+	id, err := a.newTxnID(in.From)
+	if err != nil {
+		return Payment{}, err
+	}
+	return a.payChecked(ctx, in, id)
+}
+
+// payChecked is Pay with the transaction id chosen by the caller.
+func (a *App) payChecked(ctx context.Context, in Input, id txnid.ID) (Payment, error) {
 	if _, err := a.checkInput(in); err != nil {
 		return Payment{}, err
 	}
@@ -279,10 +297,6 @@ func (a *App) Pay(ctx context.Context, in Input) (Payment, error) {
 		return Payment{}, fmt.Errorf("%w: %v", ErrInvalid, ErrLiteNeedsDevice)
 	}
 	if err := a.checkDevice(ctx, in.From); err != nil { // a bound address needs its device too (ADR-058)
-		return Payment{}, err
-	}
-	id, err := a.newTxnID(in.From)
-	if err != nil {
 		return Payment{}, err
 	}
 	return a.payWith(ctx, in, id)
@@ -304,37 +318,61 @@ func (a *App) payWith(ctx context.Context, in Input, id txnid.ID) (Payment, erro
 	}
 	p.Message = explain(p)
 	a.mu.Lock()
-	a.payments[p.TxnID] = p
-	a.trim()
+	if _, again := a.payments[p.TxnID]; !again { // the same id is the same payment, whoever asks
+		a.payments[p.TxnID] = p
+		a.trim()
+	}
 	a.mu.Unlock()
-	return a.send(ctx, p.TxnID), nil
+	return a.send(ctx, p.TxnID)
 }
 
 // Retry sends the same payment again with the same ids.
 func (a *App) Retry(ctx context.Context, txn string) (Payment, error) {
+	if _, err := a.recall(txn); err != nil {
+		return Payment{}, err
+	}
 	a.mu.Lock()
-	_, ok := a.payments[txn]
+	p, ok := a.payments[txn]
+	// After a restart the PIN is gone: sent again without it the bank could only refuse, so the switch is asked instead.
+	ask := ok && p.restored && len(p.pin) == 0 && !p.Lite && p.reserve == ""
 	a.mu.Unlock()
 	if !ok {
 		return Payment{}, ErrNotFound
 	}
-	return a.send(ctx, txn), nil
+	if ask {
+		return a.Refresh(ctx, txn)
+	}
+	return a.send(ctx, txn)
 }
 
 // ErrNotFound is returned for an unknown transaction.
 var ErrNotFound = errors.New("payment not found")
 
-func (a *App) send(ctx context.Context, txn string) Payment {
+// send stores the payment and then sends it. An error means this call sent nothing.
+func (a *App) send(ctx context.Context, txn string) (Payment, error) {
 	a.mu.Lock()
 	sent := a.payments[txn]
+	if sent == nil { // dropped from memory by many newer ones
+		a.mu.Unlock()
+		return Payment{}, ErrNotFound
+	}
 	if sent.closed { // the customer was told it is over, and may have paid another way
 		defer a.mu.Unlock()
-		return *sent
+		return *sent, nil
 	}
 	sent.sends++
 	sent.sentAt = a.now()
 	p := *sent
 	a.mu.Unlock()
+	if err := a.keepPayment(txn); err != nil {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if sent.sends--; sent.sends == 0 {
+			delete(a.payments, txn)
+		}
+		return Payment{}, err
+	}
+	defer a.keepPayment(txn) // the answer, once the lock below is free
 
 	ctx, cancel := context.WithTimeout(ctx, a.cfg.Timeout)
 	defer cancel()
@@ -365,7 +403,7 @@ func (a *App) send(ctx context.Context, txn string) Payment {
 		cur.State, cur.Code = short(resp.Msg.State.String(), "TXN_STATE_"), short(resp.Msg.Code.String(), "RESPONSE_CODE_")
 	}
 	cur.Message = explain(cur)
-	return *cur
+	return *cur, nil
 }
 
 // switchBusy reports the switch's refusal to start a payment because it has too
@@ -382,6 +420,9 @@ func neverStarted(p *Payment, code string) {
 
 // Refresh asks the switch for the current state.
 func (a *App) Refresh(ctx context.Context, txn string) (Payment, error) {
+	if _, err := a.recall(txn); err != nil {
+		return Payment{}, err
+	}
 	a.mu.Lock()
 	p, ok := a.payments[txn]
 	a.mu.Unlock()
@@ -396,8 +437,18 @@ func (a *App) Refresh(ctx context.Context, txn string) (Payment, error) {
 	resp, err := a.switchFor(sandbox).GetTxnStatus(ctx, connect.NewRequest(&openupiv1.GetTxnStatusRequest{
 		Header: &openupiv1.Header{ApiVersion: "v1", TxnId: txn, MsgId: fmt.Sprintf("s%d", a.now().UnixNano()), ParticipantId: a.cfg.ID},
 	}))
+	changed := false
+	defer func() {
+		if changed {
+			_ = a.keepPayment(txn)
+		}
+	}()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	was := *p
+	defer func() {
+		changed = was.State != p.State || was.Code != p.Code || was.answered != p.answered || was.closed != p.closed
+	}()
 	last := p.sentAt
 	if last.IsZero() {
 		last = p.CreatedAt
@@ -426,6 +477,12 @@ func (a *App) NotifyStatus(_ context.Context, req *connect.Request[openupiv1.Not
 	n := req.Msg
 	reply := connect.NewResponse(&openupiv1.NotifyStatusResponse{Header: &openupiv1.Header{ApiVersion: "v1", TxnId: n.GetHeader().GetTxnId(), MsgId: n.GetHeader().GetMsgId(), ParticipantId: a.cfg.ID}})
 	defer a.gwTouch(n.GetHeader().GetTxnId()) // runs after the unlock below
+	changed := false
+	defer func() {
+		if changed {
+			_ = a.keepPayment(n.GetHeader().GetTxnId())
+		}
+	}()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	p, ok := a.payments[n.GetHeader().GetTxnId()]
@@ -439,6 +496,7 @@ func (a *App) NotifyStatus(_ context.Context, req *connect.Request[openupiv1.Not
 	p.Seq, p.State, p.Code = n.Seq, state, short(n.Code.String(), "RESPONSE_CODE_")
 	p.UpdatedAt = a.now()
 	p.Message = explain(p)
+	changed = true
 	return reply, nil
 }
 

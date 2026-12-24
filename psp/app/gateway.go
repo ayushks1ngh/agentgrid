@@ -120,7 +120,6 @@ const (
 	otpMaxSends    = 3
 	otpResendAfter = 30 * time.Second
 	maxOrders      = 2000 // kept when there is no store; see trimOrders
-	ordersPerTick  = 16
 )
 
 // Order is one thing a customer is asked to pay for.
@@ -185,6 +184,8 @@ type delivery struct {
 	lastAt  time.Time
 	// app is the installed app this copy goes to (ADR-071); empty is the shop's own address.
 	app string
+	// sending: it is on its way now, so no other pass may send it.
+	sending bool
 }
 
 // WebhookView is one delivery as a shop sees it.
@@ -381,7 +382,7 @@ func (a *App) trimOrders() {
 		}
 	}
 	if oldest != nil {
-		delete(a.orders, oldest.ID)
+		a.forget(oldest)
 		delete(a.byRef, refKey(oldest.MerchantID, oldest.Test, oldest.OrderID))
 		for _, at := range oldest.Attempts {
 			delete(a.byTxn, at.TxnID)
@@ -615,119 +616,193 @@ func (a *App) webhookClient() *http.Client {
 	return &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-// GatewayTick does one pass of the gateway's housekeeping: refresh payments
-// that are in doubt, expire orders, and deliver due webhooks. Run calls it on a timer.
+// Webhooks are sent by RunGateway's second loop, apart from the housekeeping: a slow shop must hold
+// up neither other shops' webhooks nor the settling of payments.
+const (
+	hooksAtOnce    = 64 // webhooks on their way at one time
+	hooksPerTarget = 8  // of which to one receiver
+	hooksEvery     = 500 * time.Millisecond
+	settleAtOnce   = 8 // orders being asked about at one time
+	sweepEvery     = 10 * time.Minute
+)
+
+// index files an order under the work it still needs. Every change to an order goes through save,
+// which calls it. Caller holds gmu.
+func (a *App) index(o *Order) {
+	owes := o.owes()
+	if owes {
+		a.owing[o.ID] = o
+		a.wakeHooks()
+	} else {
+		delete(a.owing, o.ID)
+	}
+	if o.Status == "CREATED" || o.Status == "PROCESSING" || o.Status == "FAILED" || owes || o.dirty || o.refundPending() {
+		a.open[o.ID] = o
+	} else {
+		delete(a.open, o.ID)
+	}
+}
+
+func (a *App) wakeHooks() {
+	select {
+	case a.hookWake <- struct{}{}:
+	default: // already awake
+	}
+}
+
+// forget drops an order from memory's indexes. Caller holds gmu.
+func (a *App) forget(o *Order) {
+	delete(a.orders, o.ID)
+	delete(a.open, o.ID)
+	delete(a.owing, o.ID)
+}
+
+// GatewayTick does one pass of the gateway's housekeeping and then delivers due webhooks, waiting
+// for them. RunGateway does the two on timers of their own.
 func (a *App) GatewayTick(ctx context.Context) {
-	defer a.SubscriptionsTick(ctx)
-	defer a.RecurringBillsTick() // recurring bills due within a week become ordinary bills (ADR-102)
+	a.settleOrders(ctx)
+	var wg sync.WaitGroup
+	a.deliverDue(ctx, &wg)
+	wg.Wait()
+	a.SubscriptionsTick(ctx)
+	a.RecurringBillsTick() // recurring bills due within a week become ordinary bills (ADR-102)
+}
+
+// settleOrders refreshes payments that are in doubt, expires orders, and saves again what the store refused.
+func (a *App) settleOrders(ctx context.Context) {
 	a.gmu.Lock()
-	var open []*Order
-	for _, o := range a.orders {
-		if o.Status == "CREATED" || o.Status == "PROCESSING" || o.Status == "FAILED" || o.owes() || o.refundPending() {
-			open = append(open, o)
+	if now := time.Now(); now.Sub(a.swept) > sweepEvery { // the index is kept by save; this only guards against a mistake there
+		a.swept = now
+		for _, o := range a.orders {
+			a.index(o)
 		}
+	}
+	open := make([]*Order, 0, len(a.open))
+	for _, o := range a.open {
+		open = append(open, o)
 	}
 	a.gmu.Unlock()
+	next := make(chan *Order)
+	var wg sync.WaitGroup
+	for range min(settleAtOnce, len(open)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for o := range next {
+				a.settleOrder(ctx, o)
+			}
+		}()
+	}
 	for _, o := range open {
-		a.gmu.Lock()
-		var pays []Attempt
-		for _, at := range o.allAttempts() {
-			pays = append(pays, *at)
+		if ctx.Err() != nil {
+			break
 		}
-		a.gmu.Unlock()
-		for _, at := range pays {
-			if at.Rail != "" { // another rail answers for its own payments (ADR-069)
-				a.railTick(ctx, o, at)
-				continue
-			}
-			if at.State == stateAbandoned || isFinal(at.State) && at.State != "UNKNOWN" {
-				continue
-			}
-			a.mu.Lock()
-			p, ok := a.payments[at.TxnID]
-			live := ok
-			doubt := ok && !isFinal(p.State)
-			a.mu.Unlock()
-			switch {
-			case doubt:
-				a.Refresh(ctx, at.TxnID)
-			case !live:
-				a.refreshStored(ctx, o, at) // the payment is known only from the saved attempt (after a restart)
-			}
-		}
-		a.syncOrder(o)
+		next <- o
 	}
+	close(next)
+	wg.Wait()
+}
 
-	type job struct {
-		o *Order
-		m Merchant
-		d delivery
+func (a *App) settleOrder(ctx context.Context, o *Order) {
+	a.gmu.Lock()
+	var pays []Attempt
+	for _, at := range o.allAttempts() {
+		pays = append(pays, *at)
 	}
-	var jobs []job
+	a.gmu.Unlock()
+	for _, at := range pays {
+		if at.Rail != "" { // another rail answers for its own payments (ADR-069)
+			a.railTick(ctx, o, at)
+			continue
+		}
+		if at.State == stateAbandoned || isFinal(at.State) && at.State != "UNKNOWN" {
+			continue
+		}
+		a.mu.Lock()
+		p, ok := a.payments[at.TxnID]
+		live := ok
+		doubt := ok && !isFinal(p.State)
+		a.mu.Unlock()
+		switch {
+		case doubt:
+			a.Refresh(ctx, at.TxnID)
+		case !live:
+			a.refreshStored(ctx, o, at) // the payment is known only from the saved attempt (after a restart)
+		}
+	}
+	a.syncOrder(o) // which also saves again what the store refused earlier
+}
+
+// deliverDue starts sending every webhook that is due and may go now, counting each in wg.
+func (a *App) deliverDue(ctx context.Context, wg *sync.WaitGroup) {
 	now := a.now()
 	retryFor := a.cfg.Gateway.RetryFor
 	if retryFor == 0 {
 		retryFor = time.Hour
 	}
 	a.gmu.Lock()
-	a.noteWebhooks(open, now)
-	for _, o := range open {
+	defer a.gmu.Unlock()
+	a.noteWebhooks(now)
+	for _, o := range a.owing { // in no order, so a shop with many cannot keep the others waiting
+		m, ok := a.merchant(o.MerchantID)
+		gaveUp := false
 		// An order's webhooks go in the order they were made: the next one waits until the
 		// one before it is delivered or has been given up on, so a shop never sees "reversed" before "paid".
 		head := map[string]bool{} // in order per address: an app that fails never holds up the shop's own (ADR-071)
+		if a.sending[""] >= hooksAtOnce {
+			break // the first to finish starts another pass
+		}
 		for _, d := range o.hooks {
 			if !d.pending() || head[d.app] {
 				continue
 			}
-			if now.Sub(d.made) > retryFor {
-				d.gaveUp = true
-				a.saveLater(o)
+			if !d.sending && now.Sub(d.made) > retryFor {
+				d.gaveUp, gaveUp = true, true
 				continue
 			}
 			head[d.app] = true
-			if m, ok := a.merchant(o.MerchantID); ok && !now.Before(d.next) && len(jobs) < ordersPerTick {
-				jobs = append(jobs, job{o, m, *d})
+			to := d.app
+			if to == "" {
+				to = o.MerchantID
 			}
+			if !ok || d.sending || now.Before(d.next) || a.sending[to] >= hooksPerTarget {
+				continue
+			}
+			d.sending = true
+			a.sending[to]++
+			a.sending[""]++ // all of them
+			wg.Add(1)
+			go a.deliver(ctx, wg, o, m, d, *d, to)
 		}
-	}
-	a.gmu.Unlock()
-	var wg sync.WaitGroup
-	for _, j := range jobs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			ok, detail := a.post(ctx, j.m, j.d)
-			a.gmu.Lock()
-			defer a.gmu.Unlock()
-			var d *delivery
-			for _, x := range j.o.hooks {
-				if x.id == j.d.id {
-					d = x
-				}
-			}
-			if d == nil {
-				return
-			}
-			d.tries++
-			d.lastAt, d.lastErr = a.now(), detail
-			if ok {
-				d.done = true
-			} else {
-				wait := time.Second << min(d.tries, 8) // 2s, 4s ... 256s
-				d.next = a.now().Add(wait)
-			}
-			a.saveLater(j.o) // a restart must not forget what was delivered, or what is still owed
-		}()
-	}
-	wg.Wait()
-	// Anything the store refused earlier is written again.
-	a.gmu.Lock()
-	for _, o := range a.orders {
-		if o.dirty {
+		if gaveUp {
 			a.saveLater(o)
 		}
 	}
-	a.gmu.Unlock()
+}
+
+func (a *App) deliver(ctx context.Context, wg *sync.WaitGroup, o *Order, m Merchant, d *delivery, sent delivery, to string) {
+	defer wg.Done()
+	ok, detail := a.post(ctx, m, sent)
+	a.gmu.Lock()
+	defer a.gmu.Unlock()
+	defer a.wakeHooks() // there is room for another now
+	d.sending = false
+	a.sending[""]--
+	if a.sending[to]--; a.sending[to] <= 0 {
+		delete(a.sending, to)
+	}
+	if !ok && ctx.Err() != nil {
+		return // this process is stopping; it says nothing about the shop
+	}
+	d.tries++
+	d.lastAt, d.lastErr = a.now(), detail
+	if ok {
+		d.done = true
+	} else {
+		wait := time.Second << min(d.tries, 8) // 2s, 4s ... 256s
+		d.next = a.now().Add(wait)
+	}
+	a.saveLater(o) // a restart must not forget what was delivered, or what is still owed
 }
 
 // refreshStored asks the switch about an attempt the running process has no
@@ -737,6 +812,12 @@ func (a *App) GatewayTick(ctx context.Context) {
 // marked abandoned so the order can be paid again. Anything else (the switch
 // unreachable, or still inside the grace) changes nothing.
 func (a *App) refreshStored(ctx context.Context, o *Order, at Attempt) {
+	known, kerr := a.recall(at.TxnID)
+	if known {
+		a.Refresh(ctx, at.TxnID)
+		return // syncOrder reads the payment
+	}
+	neverSent := kerr == nil && at.Logged && at.earlier
 	ctx, cancel := context.WithTimeout(ctx, a.cfg.Timeout)
 	defer cancel()
 	resp, err := a.switchFor(o.Test).GetTxnStatus(ctx, connect.NewRequest(&openupiv1.GetTxnStatusRequest{
@@ -754,7 +835,7 @@ func (a *App) refreshStored(ctx context.Context, o *Order, at Attempt) {
 				cur.State = st
 				a.saveLater(o)
 			}
-		case connect.CodeOf(err) == connect.CodeNotFound && a.now().Sub(cur.At) > a.attemptGrace():
+		case connect.CodeOf(err) == connect.CodeNotFound && (neverSent || a.now().Sub(cur.At) > a.attemptGrace()):
 			cur.State = stateAbandoned
 			a.saveLater(o)
 		}
@@ -810,8 +891,26 @@ func (a *App) post(ctx context.Context, m Merchant, d delivery) (bool, string) {
 	return false, fmt.Sprintf("HTTP %d", resp.StatusCode)
 }
 
-// RunGateway runs GatewayTick every few seconds until ctx ends.
+// RunGateway keeps the gateway's housekeeping and its webhooks going until ctx ends, and returns
+// when nothing of either is still running.
 func (a *App) RunGateway(ctx context.Context, every time.Duration) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		t := time.NewTicker(hooksEvery) // retries fall due by the clock
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			case <-a.hookWake:
+			}
+			a.deliverDue(ctx, &wg)
+		}
+	}()
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -819,7 +918,9 @@ func (a *App) RunGateway(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			a.GatewayTick(ctx)
+			a.settleOrders(ctx)
+			a.SubscriptionsTick(ctx)
+			a.RecurringBillsTick()
 		}
 	}
 }
@@ -965,7 +1066,7 @@ func (a *App) CheckoutPay(ctx context.Context, orderID string, in Input) (Order,
 			return cp, fmt.Errorf("%w: this order is already paid or being confirmed", ErrConflict)
 		}
 	}
-	o.Attempts = append(o.Attempts, Attempt{TxnID: id.String(), State: "SENDING", At: a.now(), Payer: in.From, Agent: in.agentID})
+	o.Attempts = append(o.Attempts, Attempt{TxnID: id.String(), State: "SENDING", At: a.now(), Payer: in.From, Agent: in.agentID, Logged: a.state() != nil && !o.Test})
 	if err := a.save(o); err != nil {
 		o.Attempts = o.Attempts[:len(o.Attempts)-1]
 		a.gmu.Unlock()

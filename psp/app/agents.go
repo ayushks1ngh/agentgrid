@@ -20,6 +20,7 @@ import (
 
 	"connectrpc.com/connect"
 	openupiv1 "github.com/ayushks1ngh/npci/api/gen/openupi/v1"
+	"github.com/ayushks1ngh/npci/core/txnid"
 )
 
 // Agents that spend (ADR-087). A payer registers an AI agent by its public key and blocks money
@@ -308,6 +309,19 @@ func (a *App) verifyAgent(r *http.Request) (AgentReg, []byte, error) {
 	if d := now.Sub(time.Unix(ts, 0)); d > agentClockSkew || d < -agentClockSkew {
 		return AgentReg{}, nil, errAgentClock
 	}
+	k, until := id+"\x00"+nonce, now.Add(2*agentClockSkew+time.Minute)
+	if err := a.spendNonce(k, until); err != nil {
+		return AgentReg{}, nil, err
+	}
+	// Stored before the request is acted on, so it cannot be replayed at the next process.
+	if err := a.persist(docNonce, docID(k), until, func() any { return storedNonce{[]byte(k), until} }); err != nil {
+		return AgentReg{}, nil, err
+	}
+	return reg, body, nil
+}
+
+func (a *App) spendNonce(k string, until time.Time) error {
+	now := a.now()
 	a.agents.mu.Lock()
 	defer a.agents.mu.Unlock()
 	for k, until := range a.agents.nonces { // forget nonces past any timestamp still accepted
@@ -315,12 +329,11 @@ func (a *App) verifyAgent(r *http.Request) (AgentReg, []byte, error) {
 			delete(a.agents.nonces, k)
 		}
 	}
-	k := id + "\x00" + nonce
 	if _, used := a.agents.nonces[k]; used {
-		return AgentReg{}, nil, errAgentReplay
+		return errAgentReplay
 	}
-	a.agents.nonces[k] = now.Add(2*agentClockSkew + time.Minute)
-	return reg, body, nil
+	a.agents.nonces[k] = until
+	return nil
 }
 
 // AgentPay is an agent's payment request.
@@ -355,10 +368,21 @@ func (a *App) payAsAgent(ctx context.Context, reg AgentReg, in AgentPay) (Paymen
 		return Payment{}, fmt.Errorf("%w: send an idempotencyKey of up to 64 characters", ErrInvalid)
 	}
 	ik := reg.ID + "\x00" + in.IdempotencyKey
+	id, err := a.newTxnID(reg.Payer)
+	if err != nil {
+		return Payment{}, err
+	}
 	a.agents.mu.Lock()
+	a.agents.init()
 	txn, seen := a.agents.idem[ik]
+	if !seen {
+		a.agents.idem[ik] = id.String()
+	}
 	a.agents.mu.Unlock()
 	if seen {
+		if _, err := a.recall(txn); err != nil {
+			return Payment{}, err
+		}
 		a.mu.Lock()
 		p, ok := a.payments[txn]
 		var cp Payment
@@ -366,24 +390,21 @@ func (a *App) payAsAgent(ctx context.Context, reg AgentReg, in AgentPay) (Paymen
 			cp = *p
 		}
 		a.mu.Unlock()
-		if ok && cp.Error != "" {
+		switch {
+		case ok && (cp.Error != "" || cp.restored && !isFinal(cp.State)):
 			return a.Retry(ctx, txn)
-		}
-		if ok {
+		case ok:
 			return cp, nil
 		}
+		// The key was taken but no payment of it was ever stored, so none was sent: pay now, with
+		// the id the key already has, which the switch treats as one payment whatever happens.
+		if id, err = txnid.Parse(txn); err != nil {
+			return Payment{}, err
+		}
 	}
-	id, err := a.newTxnID(reg.Payer)
-	if err != nil {
+	if err := a.keepIdem(ik, id.String()); err != nil {
 		return Payment{}, err
 	}
-	a.agents.mu.Lock()
-	if t, raced := a.agents.idem[ik]; raced { // a second request with the same key got here first
-		a.agents.mu.Unlock()
-		return a.Retry(ctx, t)
-	}
-	a.agents.idem[ik] = id.String()
-	a.agents.mu.Unlock()
 	return a.payWith(ctx, Input{From: reg.Payer, To: strings.ToLower(strings.TrimSpace(in.To)), Amount: in.Amount, Note: in.Note,
 		agentID: reg.ID, reserveID: reg.ReserveID}, id)
 }

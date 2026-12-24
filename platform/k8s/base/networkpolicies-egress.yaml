@@ -35,6 +35,9 @@ spec:
     - to:
         - podSelector: { matchLabels: { openupi/role: psp-db } }
       ports: [{ port: 5432 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: psp } }
+      ports: [{ port: 9000 }, { port: 9001 }]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

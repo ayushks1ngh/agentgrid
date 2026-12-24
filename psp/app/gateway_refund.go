@@ -215,7 +215,7 @@ func (a *App) Refund(ctx context.Context, m Merchant, orderID string, in RefundI
 		a.gmu.Unlock()
 		return RefundView{}, err
 	}
-	o.Refunds = append(o.Refunds, Refund{Attempt: Attempt{TxnID: id.String(), State: "SENDING", At: a.now()}, ID: in.RefundID, Amount: amt, Reason: in.Reason, Payer: payer})
+	o.Refunds = append(o.Refunds, Refund{Attempt: Attempt{TxnID: id.String(), State: "SENDING", At: a.now(), Logged: a.state() != nil && !o.Test}, ID: in.RefundID, Amount: amt, Reason: in.Reason, Payer: payer})
 	if err := a.save(o); err != nil {
 		o.Refunds = o.Refunds[:len(o.Refunds)-1]
 		a.gmu.Unlock()

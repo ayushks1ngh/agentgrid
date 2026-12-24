@@ -120,7 +120,7 @@ Every change an agent wants is a proposal. A person approves, or the autonomy ga
 ## Phase 9: Scale, and open source (2026-12-24, `docs/SYSTEM_DESIGN.md`)
 - [x] P9.0 Nothing answered is forgotten: orders kept, test and live ids separate, bank ledgers and transaction events durable (ADR-105).
 - [x] P9.1 Cheap speed and sight: one-statement state changes, a batched relay, admission control, metrics (ADR-107).
-- [ ] P9.2 A stateless PSP: rows, row locks, workers, shared nonces and challenges; then two copies (ADR-104).
+- [x] P9.2 The PSP runs as several copies: one leads, the others take over in seconds with nothing lost, and updates need no outage; one slow shop delays nobody (ADR-109, which replaces the row-by-row plan of ADR-104).
 - [x] P9.3 Apache-2.0 for the whole repository, `docs/BUILD_YOUR_OWN.md`, `CONTRIBUTING.md` (ADR-106).
-- [ ] P9.4 `[YOU]` Make the repository public. Decided 2026-12-25: publish a new repository with one clean commit; this one stays private, because an early commit holds a phone number.
+- [x] P9.4 The repository is public, from one clean commit (2026-12-25).
 - P9.5 Dropped 2026-12-25: the hosted deployment was shut down (ADR-108).

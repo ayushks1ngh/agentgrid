@@ -1538,3 +1538,18 @@ The tests never restarted with such an order. Found while adding rule fields (AD
 **Decision.** The AWS server, the Cloudflare tunnel and the production database were deleted, with their data, and so was every local key. `deploy/aws` stays as an example with placeholder addresses. The public repository starts from one clean commit; this one stays private.
 
 **Consequences.** A new deployment needs new accounts and keys. The Maven signing key is gone, so a later Java release needs a new one. **Two gaps for whoever hosts it next:** idle services query the database constantly, so a database billed by the hour never sleeps; and the status page does not check the database.
+
+## ADR-109 Several copies of the PSP: one leads, the others take over
+**Status:** accepted, 2026-12-25. Built. Replaces the "one replica" rule of ADR-032 and the PSP part of ADR-104.
+
+**Context.** The PSP keeps its working state in memory and uses Postgres as a save file, so it ran as one process: a crash or an update was an outage. A crash also lost what was never saved: payments, requests, standing and scheduled payments, agents' nonces, idempotency keys, tokens and approvals, and device locks. ADR-104 proposed turning every record into rows and every lock into a row lock. Counting them found about 280 locked sections, all in code that moves money.
+
+**Decision.**
+- **One copy leads.** With `PSP_HA=true` copies agree through a lease in the gateway's database. The leader renews it every 2 seconds and stops serving when it has not managed to for 6. A clean stop hands over at once.
+- **The database enforces it, not a clock.** Each takeover raises an epoch. Every write of a leader checks its epoch in the same statement, under a share lock that a takeover must wait for. A replaced leader cannot write, and a new one reads everything the old one wrote.
+- **Every copy takes requests.** One that does not lead passes them on unchanged, so signatures still hold, or holds them while nobody leads. It sends a request again only when the first try cannot have reached anyone.
+- **Stored before the money moves:** the payment, an agent's idempotency key and nonce, a spent token, a claimed scheduled payment, a subscription's charge, an approval being paid. If it cannot be stored, nothing is sent. Later states are stored afterwards, because the switch can be asked.
+- **A PIN is never stored.** A payment found unfinished after a restart is asked about at the switch, not sent again.
+- **Webhooks have their own loop**, with a cap for each address, and the 5-second pass reads only orders with work left.
+
+**Consequences.** A crash of the leader costs seconds. **It does not make one PSP faster:** one copy does the work. More capacity is more PSPs, each with its own shops, as the switch has cells; moving a shop between them is not built. A payment costs two or three more database writes. An order whose payment was stored but never reached the switch says "being confirmed" for about two minutes, because paying again sooner could charge twice. Sign-in and device challenges are still in memory, so somebody halfway through signing in at a takeover starts that step again. Payments and agents' records are kept 400 days.

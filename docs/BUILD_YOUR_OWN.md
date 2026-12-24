@@ -19,7 +19,7 @@ make demo        # the whole network on your machine
 make demo-down   # stop it and delete its data
 ```
 
-Then read `GUIDE.md`, `ARCHITECTURE.md`, and `SYSTEM_DESIGN.md` for its limits. **Today the PSP runs as one process**, so plan for one server until stage 2 of that design is built.
+Then read `GUIDE.md`, `ARCHITECTURE.md`, and `SYSTEM_DESIGN.md` for its limits. **The PSP runs as one leading process with others ready to take over** (`PSP_HA`, ADR-109). To carry more than one process can, run more PSPs, each with its own shops and database.
 
 ## What to replace
 

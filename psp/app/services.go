@@ -58,6 +58,8 @@ type Scheduled struct {
 	inKey  string // the mandate, as the payer side the payer approved
 	failed string // why it failed, for FAILED
 	note   string // a problem to show alongside any state, such as a mandate that could not be revoked
+	ended  bool   // the mandate's end was asked for
+	loaded bool   // read from the store after a restart
 }
 
 type servicesState struct {
@@ -131,8 +133,10 @@ func (a *App) PayService(ctx context.Context, in ServicePayInput) (Payment, erro
 		return Payment{}, err
 	}
 	a.svc.mu.Lock()
-	a.svc.records[p.TxnID] = svcRecord{Category: c.ID, Biller: b.Name, Identifier: id, From: in.From, Amount: amt}
+	rec := svcRecord{Category: c.ID, Biller: b.Name, Identifier: id, From: in.From, Amount: amt}
+	a.svc.records[p.TxnID] = rec
 	a.svc.mu.Unlock()
+	_ = a.persist(docSvcRec, p.TxnID, time.Time{}, func() any { return storedSvcRecord{p.TxnID, rec} })
 	a.syncRewards()
 	return p, nil
 }
@@ -160,6 +164,12 @@ func (a *App) syncRewards() {
 		}
 	}
 	a.mu.Unlock()
+	var earned []RewardEntry
+	defer func() {
+		for _, e := range earned {
+			_ = a.persist(docReward, e.TxnID, time.Time{}, func() any { return e })
+		}
+	}()
 	a.svc.mu.Lock()
 	defer a.svc.mu.Unlock()
 	for txn := range paid {
@@ -175,6 +185,7 @@ func (a *App) syncRewards() {
 			continue
 		}
 		a.svc.rewards[txn] = RewardEntry{TxnID: txn, User: r.From, Points: pts, Category: r.Category, Biller: r.Biller, Amount: r.Amount, EarnedAt: a.now()}
+		earned = append(earned, a.svc.rewards[txn])
 	}
 }
 
@@ -269,6 +280,9 @@ func (a *App) Schedule(ctx context.Context, in ScheduleInput) (Scheduled, error)
 		a.mandates[inKey] = item
 	}
 	a.mu.Unlock()
+	if err := a.keepMandate(inKey); err != nil {
+		return Scheduled{}, err
+	}
 	resp, err := a.RespondToMandate(ctx, inKey, true, in.PIN)
 	if err != nil {
 		return Scheduled{}, err
@@ -288,38 +302,76 @@ func (a *App) Schedule(ctx context.Context, in ScheduleInput) (Scheduled, error)
 	a.svc.mu.Lock()
 	a.svc.sched[s.ID] = s
 	a.svc.mu.Unlock()
+	if err := a.keepSched(s); err != nil { // do not promise a payment that a restart would forget
+		a.svc.mu.Lock()
+		delete(a.svc.sched, s.ID)
+		a.svc.mu.Unlock()
+		a.endMandate(ctx, s)
+		return Scheduled{}, err
+	}
 	return a.scheduledView(s), nil
 }
 
 // RunDueScheduled executes every scheduled payment that is due, once each, and returns how many it ran.
 // A payment is claimed (SCHEDULED to EXECUTING) before it is sent, under the lock, so a second run or
-// a second caller can never send it again; a restart loses the list (in memory), not a double payment.
+// a second caller can never send it again. The claim is stored with the payment's id before the
+// payment is sent, so after a crash it is looked up rather than paid again.
 func (a *App) RunDueScheduled(ctx context.Context) int {
-	var claimed []*Scheduled
+	var claimed, unended []*Scheduled
 	a.svc.mu.Lock()
 	for _, s := range a.svc.sched {
+		if s.loaded && !s.ended && s.stored != "SCHEDULED" && s.stored != "EXECUTING" { // stopped before its mandate was ended
+			unended = append(unended, s)
+		}
 		if s.stored == "SCHEDULED" && !s.DueAt.After(a.now()) {
 			s.stored = "EXECUTING"
 			claimed = append(claimed, s)
 		}
 	}
 	a.svc.mu.Unlock()
+	for _, s := range unended {
+		a.endMandate(ctx, s)
+	}
+	ran := 0
 	for _, s := range claimed {
+		unclaim := func() {
+			a.svc.mu.Lock()
+			s.stored, s.PaymentTxnID = "SCHEDULED", ""
+			a.svc.mu.Unlock()
+		}
+		id, err := a.chargeID(s.outKey)
+		if err == nil {
+			a.svc.mu.Lock()
+			s.PaymentTxnID = id.String()
+			a.svc.mu.Unlock()
+			if a.keepSched(s) != nil {
+				unclaim() // nothing was sent; the next run tries again
+				continue
+			}
+		}
 		note := s.Note
 		if note == "" {
 			note = "Scheduled payment"
 		}
-		p, err := a.Charge(ctx, s.outKey, minorText(s.Amount), note)
+		if err == nil {
+			_, err = a.chargeWith(ctx, s.outKey, minorText(s.Amount), note, id)
+		}
+		if errors.Is(err, errNotStored) {
+			unclaim()
+			continue
+		}
+		ran++
 		a.svc.mu.Lock()
 		if err != nil {
-			s.stored, s.failed = "FAILED", err.Error()
+			s.stored, s.failed, s.PaymentTxnID = "FAILED", err.Error(), ""
 		} else {
-			s.stored, s.PaymentTxnID = "EXECUTED", p.TxnID
+			s.stored = "EXECUTED"
 		}
 		a.svc.mu.Unlock()
+		_ = a.keepSched(s)
 		a.endMandate(ctx, s) // single use: whatever happened, no second payment can be taken
 	}
-	return len(claimed)
+	return ran
 }
 
 // endMandate revokes the scheduled payment's mandate and records it if that did not work.
@@ -335,11 +387,13 @@ func (a *App) endMandate(ctx context.Context, s *Scheduled) {
 			problem = m.Error
 		}
 	}
+	a.svc.mu.Lock()
+	s.ended = true
 	if problem != "" {
-		a.svc.mu.Lock()
 		s.note = "The authorisation could not be ended (" + problem + "); it expires on its own and only this app can use it."
-		a.svc.mu.Unlock()
 	}
+	a.svc.mu.Unlock()
+	_ = a.keepSched(s)
 }
 
 // CancelScheduled stops a payment that has not started.
@@ -356,6 +410,12 @@ func (a *App) CancelScheduled(ctx context.Context, id string) (Scheduled, error)
 	}
 	s.stored = "CANCELLED"
 	a.svc.mu.Unlock()
+	if err := a.keepSched(s); err != nil { // a cancellation that a restart would forget is not one
+		a.svc.mu.Lock()
+		s.stored = "SCHEDULED"
+		a.svc.mu.Unlock()
+		return a.scheduledView(s), err
+	}
 	a.endMandate(ctx, s)
 	return a.scheduledView(s), nil
 }
@@ -369,6 +429,7 @@ func (a *App) scheduledView(s *Scheduled) Scheduled {
 	a.svc.mu.Unlock()
 	var pay *Payment
 	if v.PaymentTxnID != "" {
+		_, _ = a.recall(v.PaymentTxnID)
 		a.mu.Lock()
 		if p := a.payments[v.PaymentTxnID]; p != nil {
 			c := *p
@@ -437,6 +498,7 @@ func (a *App) RunServices(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			a.settleRestored(ctx)
 			a.RunDueScheduled(ctx)
 			a.syncRewards()
 		}

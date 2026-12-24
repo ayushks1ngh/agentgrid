@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -190,7 +191,19 @@ func (a *App) stepSub(ctx context.Context, id string) {
 
 	// A charge in doubt is asked about, never sent again.
 	if n := len(snap.Charges); n > 0 && !isFinal(snap.Charges[n-1].State) {
-		p, err := a.Refresh(ctx, snap.Charges[n-1].TxnID)
+		last := snap.Charges[n-1]
+		p, err := a.Refresh(ctx, last.TxnID)
+		if errors.Is(err, ErrNotFound) && a.state() != nil && now.Sub(last.At) > a.attemptGrace() {
+			// The charge was written down but its payment never was, and a payment is stored before
+			// it is sent: the process died in between and nothing was taken. The next step charges.
+			a.gmu.Lock()
+			if len(s.Charges) == n && s.Charges[n-1].TxnID == last.TxnID {
+				s.Charges = s.Charges[:n-1]
+				a.saveSubLocked(s)
+			}
+			a.gmu.Unlock()
+			return
+		}
 		if err != nil {
 			return
 		}
@@ -256,7 +269,24 @@ func (a *App) chargeSub(ctx context.Context, id string) {
 		a.gmu.Unlock()
 		return
 	}
-	p, err := a.Charge(ctx, key, rupees(amount), "Subscription "+period)
+	// The charge is written down, with the id its payment will have, before it is taken.
+	txn, err := a.chargeID(key)
+	if err == nil {
+		a.gmu.Lock()
+		s.Charges = append(s.Charges, SubCharge{TxnID: txn.String(), Amount: amount, At: a.now(), State: "SENDING", For: period})
+		if err = a.putDoc(docSub, s.ID, storedSub{*s, s.MerchantID}); err != nil {
+			s.Charges = s.Charges[:len(s.Charges)-1]
+		}
+		a.gmu.Unlock()
+	}
+	var p Payment
+	if err == nil {
+		if p, err = a.chargeWith(ctx, key, rupees(amount), "Subscription "+period, txn); err != nil {
+			a.gmu.Lock()
+			s.Charges = s.Charges[:len(s.Charges)-1] // nothing was sent
+			a.gmu.Unlock()
+		}
+	}
 	a.gmu.Lock()
 	if err != nil {
 		s.Note = "Could not charge: " + err.Error()
@@ -264,7 +294,7 @@ func (a *App) chargeSub(ctx context.Context, id string) {
 		a.gmu.Unlock()
 		return
 	}
-	s.Charges = append(s.Charges, SubCharge{TxnID: p.TxnID, Amount: amount, At: a.now(), State: p.State, For: period})
+	s.Charges[len(s.Charges)-1].State = p.State
 	if s.Status != "PAST_DUE" {
 		s.PeriodStart = start
 	}

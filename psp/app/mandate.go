@@ -96,6 +96,9 @@ func (a *App) RequestMandate(ctx context.Context, in MandateInput) (MandateItem,
 	a.mu.Lock()
 	a.mandates[item.Key] = &item
 	a.mu.Unlock()
+	if err := a.keepMandate(item.Key); err != nil {
+		return MandateItem{}, err
+	}
 	return item, nil
 }
 
@@ -106,13 +109,16 @@ func (a *App) NotifyMandate(_ context.Context, req *connect.Request[openupiv1.No
 	id := n.GetHeader().GetTxnId()
 	key := "in:" + id
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if _, seen := a.mandates[key]; !seen {
 		item := &MandateItem{ID: id, Key: key, Direction: "incoming", Payer: n.PayerVpa, Payee: n.PayeeVpa, Max: n.GetMaxAmount().GetMinorUnits(),
 			Frequency: short(n.Frequency.String(), "MANDATE_FREQUENCY_"), ValidUntil: n.GetValidUntil().AsTime(), Note: n.Note,
 			State: "PENDING", CreatedAt: a.now()}
 		item.Message = mandateMessage(item)
 		a.mandates[key] = item
+	}
+	a.mu.Unlock()
+	if err := a.keepMandate(key); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err) // the switch delivers it again
 	}
 	return connect.NewResponse(&openupiv1.NotifyMandateResponse{Header: &openupiv1.Header{ApiVersion: "v1", TxnId: id, MsgId: n.GetHeader().GetMsgId(), ParticipantId: a.cfg.ID}}), nil
 }
@@ -139,6 +145,7 @@ func (a *App) RespondToMandate(ctx context.Context, key string, approve bool, pi
 		Header:  &openupiv1.Header{ApiVersion: "v1", TxnId: it.ID, MsgId: fmt.Sprintf("r%d", a.now().UnixNano()), ParticipantId: a.cfg.ID, SentAt: timestamppb.New(a.now())},
 		Approve: approve, EncryptedPinBlock: []byte(pin),
 	}))
+	defer a.keepMandate(key) // after the unlock below
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	it.Error = ""
@@ -167,6 +174,7 @@ func (a *App) RevokeMandate(ctx context.Context, key string) (MandateItem, error
 	resp, err := a.switchc.RevokeMandate(ctx, connect.NewRequest(&openupiv1.RevokeMandateRequest{
 		Header: &openupiv1.Header{ApiVersion: "v1", TxnId: it.ID, MsgId: fmt.Sprintf("v%d", a.now().UnixNano()), ParticipantId: a.cfg.ID},
 	}))
+	defer a.keepMandate(key)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err != nil {
@@ -196,6 +204,12 @@ func (a *App) RefreshMandate(ctx context.Context, key string) (MandateItem, erro
 	resp, err := a.switchc.GetMandate(ctx, connect.NewRequest(&openupiv1.GetMandateRequest{
 		Header: &openupiv1.Header{ApiVersion: "v1", TxnId: it.ID, MsgId: fmt.Sprintf("s%d", a.now().UnixNano()), ParticipantId: a.cfg.ID},
 	}))
+	changed := false
+	defer func() {
+		if changed {
+			_ = a.keepMandate(key)
+		}
+	}()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err != nil {
@@ -204,7 +218,9 @@ func (a *App) RefreshMandate(ctx context.Context, key string) (MandateItem, erro
 	}
 	it.Error = ""
 	if resp.Msg.Code == openupiv1.ResponseCode_RESPONSE_CODE_OK {
-		it.State = short(resp.Msg.State.String(), "MANDATE_STATE_")
+		st := short(resp.Msg.State.String(), "MANDATE_STATE_")
+		changed = st != it.State
+		it.State = st
 		it.Message = mandateMessage(it)
 	}
 	return *it, nil
@@ -214,6 +230,16 @@ func (a *App) RefreshMandate(ctx context.Context, key string) (MandateItem, erro
 // It needs no PIN: the payer approved once. The payment is recorded in the
 // payments list like any other.
 func (a *App) Charge(ctx context.Context, key, amount, note string) (Payment, error) {
+	id, err := a.chargeID(key)
+	if err != nil {
+		return Payment{}, err
+	}
+	return a.chargeWith(ctx, key, amount, note, id)
+}
+
+// chargeWith is Charge with a payment id from chargeID that the caller has stored first, so that a
+// crash leaves a charge to look up and never one taken twice. An error means nothing was sent.
+func (a *App) chargeWith(ctx context.Context, key, amount, note string, id txnid.ID) (Payment, error) {
 	a.mu.Lock()
 	it, ok := a.mandates[key]
 	a.mu.Unlock()
@@ -224,16 +250,6 @@ func (a *App) Charge(ctx context.Context, key, amount, note string) (Payment, er
 	if err != nil {
 		return Payment{}, err
 	}
-	// The payment is taken in the cell that holds the mandate, which is the
-	// cell in the mandate's own id.
-	mid, err := txnid.Parse(it.ID)
-	if err != nil {
-		return Payment{}, err
-	}
-	id, err := a.newTxnIDIn(mid.Cell())
-	if err != nil {
-		return Payment{}, err
-	}
 	p := &Payment{TxnID: id.String(), MsgID: "e1", From: it.Payer, To: it.Payee, Amount: minor, Note: note,
 		State: "SENDING", CreatedAt: a.now(), UpdatedAt: a.now(), sends: 1, sentAt: a.now()}
 	p.Message = explain(p)
@@ -241,6 +257,13 @@ func (a *App) Charge(ctx context.Context, key, amount, note string) (Payment, er
 	a.payments[p.TxnID] = p
 	a.trim()
 	a.mu.Unlock()
+	if err := a.keepPayment(p.TxnID); err != nil {
+		a.mu.Lock()
+		delete(a.payments, p.TxnID)
+		a.mu.Unlock()
+		return Payment{}, err
+	}
+	defer a.keepPayment(p.TxnID)
 
 	ctx, cancel := context.WithTimeout(ctx, a.cfg.Timeout)
 	defer cancel()

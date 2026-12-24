@@ -207,7 +207,7 @@ func TestThePayerPageIsOnItsOwnPlainPortAndTheProtocolPortIsNotReachableFromTheI
 			}
 		}
 	}
-	// Who may reach each port.
+	// Who may reach each port. The PSP's own pods pass requests to the one that leads (ADR-109).
 	byPort := map[int][]string{}
 	for _, p := range kind(objs, "NetworkPolicy") {
 		if p.s("spec", "podSelector", "matchLabels", "openupi/role") != "psp" || !hasPolicyType(p, "Ingress") {
@@ -233,7 +233,7 @@ func TestThePayerPageIsOnItsOwnPlainPortAndTheProtocolPortIsNotReachableFromTheI
 		}
 	}
 	got := func(port int) string { return fmt.Sprint(sortedStrings(byPort[port])) }
-	if got(9001) != "[ingress-controller]" || got(9000) != "[backoffice switch]" {
+	if got(9001) != "[ingress-controller psp]" || got(9000) != "[backoffice psp switch]" {
 		t.Errorf("port 9001 admits %s, port 9000 admits %s", got(9001), got(9000))
 	}
 }
@@ -303,8 +303,9 @@ func TestTheBackOfficeChecksEvaluationSignaturesWithAKeyFromASecret(t *testing.T
 }
 
 // The merchant gateway keeps its orders in the PSP's own database, with the URL from a
-// Secret, and runs as one writer: a rolling update would run two PSP pods at once.
-func TestThePSPHasItsOwnDatabaseAndIsASingleWriter(t *testing.T) {
+// Secret. Two pods share it only because PSP_HA makes one of them lead (ADR-109): without it
+// they would overwrite each other's orders.
+func TestThePSPHasItsOwnDatabaseAndOneLeader(t *testing.T) {
 	objs := dev(t)
 	w := deployment(t, objs, "psp-alpha")
 	if v, secret := envOf(w, "GATEWAY_POSTGRES_URL"); v != "" || secret != "db-url-psp" {
@@ -316,11 +317,27 @@ func TestThePSPHasItsOwnDatabaseAndIsASingleWriter(t *testing.T) {
 	if volumeSecrets(w)["merchants"] != "psp-merchants" {
 		t.Fatalf("the merchants file is not mounted from the psp-merchants Secret: %v", volumeSecrets(w))
 	}
-	if w.at("spec", "strategy", "type") != "Recreate" {
-		t.Fatalf("the PSP must be updated with Recreate so only one pod writes the database, got %v", w.at("spec", "strategy"))
+	if v, _ := envOf(w, "PSP_HA"); v != "true" {
+		t.Fatal("several PSP pods without PSP_HA would overwrite each other's orders")
 	}
-	if r, _ := w.at("spec", "replicas").(int); r != 1 {
-		t.Fatalf("the PSP must run as a single replica, got %v", w.at("spec", "replicas"))
+	byIP := false
+	for _, c := range containers(w) {
+		for _, e := range list(c.at("env")) {
+			if env := mp(e); env.s("name") == "PSP_HA_HOST" && env.s("valueFrom", "fieldRef", "fieldPath") == "status.podIP" {
+				byIP = true
+			}
+		}
+	}
+	if !byIP {
+		t.Fatal("a pod must give its own IP as PSP_HA_HOST: the Service's name could lead a request back to the pod that sent it")
+	}
+	for _, k := range []string{"AUTH_KEY", "AGENT_RECORD_KEY"} { // the pods must share these, and nobody else may see them
+		if v, secret := envOf(w, k); v != "" || secret != "psp-keys" {
+			t.Fatalf("%s must come from the psp-keys Secret, got value %q secret %q", k, v, secret)
+		}
+	}
+	if n, _ := w.at("spec", "strategy", "rollingUpdate", "maxUnavailable").(int); w.at("spec", "strategy", "type") != "RollingUpdate" || n != 0 {
+		t.Fatalf("an update must never leave fewer pods than before, got %v", w.at("spec", "strategy"))
 	}
 	// No other workload may hold this URL: the database belongs to the PSP.
 	for _, o := range objs {

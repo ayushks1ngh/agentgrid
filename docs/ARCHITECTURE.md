@@ -13,6 +13,9 @@ switch-gateway, txn-orchestrator, vpa-mapper, routing-service, risk-limits, key-
 ## PSP layer
 psp-gateway, device-binding, vpa-service, account-linking, psp-txn-service.
 
+### Several copies (ADR-109)
+With `PSP_HA=true`, copies of one PSP share the gateway's database. `psp/ha` elects one leader through a lease; the others pass requests to it and take over when it stops or dies. The database refuses writes from a replaced leader. What stops money moving twice is stored before the payment is sent (`psp/app/state.go`), and an unfinished payment is asked about at the switch, never sent again. One copy does the work, so more throughput means more PSPs, each with its own shops.
+
 ### Merchant gateway (ADR-032)
 The PSP also serves shops, as a Razorpay-style replacement with no gateway fee: a shop's server creates an **order** with its API key (`POST /gw/v1/orders`, idempotent on the shop's `orderId`, `409 ORDER_AMOUNT_MISMATCH` if the amount differs), the customer pays on `/checkout/{id}` (optionally after a phone OTP), and the shop learns the result from an HMAC-signed webhook or `GET /gw/v1/orders/{id}`. `/sdk/pay.js` opens checkout in a frame. An order is PAID only when the switch says its payment is SUCCESS; a payment in doubt keeps the order PROCESSING and it never expires while in doubt. Orders, queued webhooks, issued keys and links are kept in Postgres when `GATEWAY_POSTGRES_URL` is set (`psp/pgorders`); without it they are in memory.
 

@@ -128,12 +128,17 @@ func (a *App) X402Settle(ctx context.Context, p X402V2Payload, req X402V2Require
 		}
 		return out
 	}
+	x := &a.agentX
 	payer, err := a.X402Verify(p, req)
 	if err != nil {
+		// The token may be spent because this very settlement was being paid when the process
+		// stopped. Its payment has an idempotency key, so asking for it again returns that payment.
+		if reg, t, ok := a.x402Unfinished(p, req); ok {
+			return a.x402Pay(ctx, reg, t, req, answer)
+		}
 		reason, _, _ := strings.Cut(err.Error(), ":")
 		return answer(false, reason, "", "")
 	}
-	x := &a.agentX
 	x.mu.Lock()
 	t := x.tokens[h]
 	if t == nil || t.Used { // spent by a racing settle between the check and here
@@ -141,9 +146,43 @@ func (a *App) X402Settle(ctx context.Context, p X402V2Payload, req X402V2Require
 		return a.x402Recall(h, answer(false, "invalid_payload", "", payer))
 	}
 	t.Used = true
+	tc := *t
 	x.mu.Unlock()
+	if a.keepSpent(t) != nil {
+		return answer(false, "unexpected_settle_error", "", payer)
+	}
 	reg, _ := a.agents.get(payer)
-	pay, err := a.payAsAgent(ctx, reg, AgentPay{To: req.PayTo, Amount: FormatMoney("INR", t.Amount), Note: "x402 payment", IdempotencyKey: "x402t-" + h[:40]})
+	return a.x402Pay(ctx, reg, tc, req, answer)
+}
+
+func x402Key(tokenHash string) string { return "x402t-" + tokenHash[:40] }
+
+// x402Unfinished finds a token that a settlement spent but never answered for.
+func (a *App) x402Unfinished(p X402V2Payload, req X402V2Requirements) (AgentReg, agentToken, bool) {
+	h := tokenHash(p.Payload.Token)
+	x := &a.agentX
+	x.mu.Lock()
+	t := x.tokens[h]
+	if t == nil || !t.Used {
+		x.mu.Unlock()
+		return AgentReg{}, agentToken{}, false
+	}
+	tc := *t
+	x.mu.Unlock()
+	if amt, err := req.check(); err != nil || amt != tc.Amount || tc.Payee != strings.ToLower(strings.TrimSpace(req.PayTo)) {
+		return AgentReg{}, agentToken{}, false
+	}
+	reg, ok := a.agents.get(tc.Agent)
+	a.agents.mu.Lock()
+	_, paying := a.agents.idem[tc.Agent+"\x00"+x402Key(h)] // absent when the token was spent at a checkout instead
+	a.agents.mu.Unlock()
+	return reg, tc, ok && paying
+}
+
+// x402Pay pays for a spent token, once however often it is called, and remembers the answer.
+func (a *App) x402Pay(ctx context.Context, reg AgentReg, t agentToken, req X402V2Requirements, answer func(bool, string, string, string) map[string]any) map[string]any {
+	h, payer, s := t.Hash, reg.ID, &a.x402v2
+	pay, err := a.payAsAgent(ctx, reg, AgentPay{To: req.PayTo, Amount: FormatMoney("INR", t.Amount), Note: "x402 payment", IdempotencyKey: x402Key(h)})
 	var out map[string]any
 	switch {
 	case err != nil:
@@ -161,6 +200,9 @@ func (a *App) X402Settle(ctx context.Context, p X402V2Payload, req X402V2Require
 	}
 	s.m[h] = out
 	s.mu.Unlock()
+	if err == nil { // an answer that names no payment is not worth repeating after a restart
+		_ = a.persist(docX402, h, a.now().Add(recordsKeptFor), func() any { return out })
+	}
 	return out
 }
 

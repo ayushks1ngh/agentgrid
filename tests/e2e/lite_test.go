@@ -23,6 +23,13 @@ import (
 // liteNet is the network over HTTP with Lite turned on at the switch (ADR-059).
 func liteNet(t *testing.T) (openupiv1connect.SwitchServiceClient, *world) {
 	t.Helper()
+	url, w := liteNetURL(t, 200*time.Millisecond)
+	return openupiv1connect.NewSwitchServiceClient(http.DefaultClient, url), w
+}
+
+// liteNetURL is liteNet for a PSP that runs as a process of its own.
+func liteNetURL(t *testing.T, legTimeout time.Duration) (string, *world) {
+	t.Helper()
 	w := newWorld(t, bank.Profile{}, bank.Profile{})
 	serve := func(svc *bank.Service) string {
 		mux := http.NewServeMux()
@@ -37,13 +44,16 @@ func liteNet(t *testing.T) (openupiv1connect.SwitchServiceClient, *world) {
 	vpas := directory.NewVPAs()
 	vpas.Register("alice@alpha", orchestrator.Account{BankID: "bank-a", AccountRef: "acct-alice", Name: "Alice"})
 	vpas.Register("bob@beta", orchestrator.Account{BankID: "bank-b", AccountRef: "acct-bob", Name: "Bob"})
-	o := orchestrator.New(orchestrator.Config{ParticipantID: "switch-1", Cell: cell, LegTimeout: 200 * time.Millisecond},
+	o := orchestrator.New(orchestrator.Config{ParticipantID: "switch-1", Cell: cell, LegTimeout: legTimeout},
 		vpas, banks, directory.Limits{MaxPerTxn: 200_000}, memstore.New(), nil)
+	ctx, stop := context.WithCancel(context.Background()) // finishes what a caller's death or a slow bank left open, as the real switch does
+	t.Cleanup(stop)
+	go o.RunResumer(ctx, 100*time.Millisecond, 3*legTimeout, 5*legTimeout, 200, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	mux := http.NewServeMux()
 	mux.Handle(openupiv1connect.NewSwitchServiceHandler(connectx.SwitchHandlerWithLite(o, nil, nil, lite.New(vpas, banks), slog.New(slog.NewTextHandler(io.Discard, nil)))))
 	sw := httptest.NewServer(mux)
 	t.Cleanup(sw.Close)
-	return openupiv1connect.NewSwitchServiceClient(http.DefaultClient, sw.URL), w
+	return sw.URL, w
 }
 
 func (w *world) hdr(msg string) *openupiv1.Header {

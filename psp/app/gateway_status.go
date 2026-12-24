@@ -61,6 +61,9 @@ func (a *App) Status() map[string]any {
 	if a.stuckPayments(now) {
 		parts[1].State, parts[1].Message = "degraded", "Some payments are taking longer than usual to confirm. They are not failed: each will be confirmed or reversed, and no money is lost."
 	}
+	if !a.storeUp() {
+		parts[0].State, parts[0].Message = "outage", "New orders and payments cannot be saved right now, so they are refused. Nothing already paid is affected."
+	}
 	a.notices.mu.Lock()
 	var notices []StatusNotice
 	for i := range parts {
@@ -85,7 +88,7 @@ func (a *App) Status() map[string]any {
 func (a *App) stuckPayments(now time.Time) bool {
 	a.gmu.Lock()
 	defer a.gmu.Unlock()
-	for _, o := range a.orders {
+	for _, o := range a.open {
 		if o.Test || o.Status != "PROCESSING" || len(o.Attempts) == 0 {
 			continue
 		}
@@ -139,6 +142,10 @@ func (a *App) statusRoutes(mux *http.ServeMux, sub *static.Files) {
 			a.notices.by[n.Part] = n
 		}
 		a.notices.mu.Unlock()
+		if err := a.persist(docNotice, n.Part, time.Time{}, func() any { return n }); err != nil {
+			writeJSON(w, 503, map[string]string{"error": "the notice shows now, but could not be saved for after a restart; post it again"})
+			return
+		}
 		writeJSON(w, 200, a.Status())
 	})
 }

@@ -36,6 +36,12 @@ secretGenerator:
   - { name: db-url-psp, literals: ["url=postgres://postgres:dev-only@postgres-psp:5432/openupi"] }
   # One development shop (its key is dev-shop-key; only the hash is in the file), for trying the gateway.
   - { name: psp-merchants, files: [merchants.json=../../../config/merchants.dev.json] }
+  # Development only: 32 bytes each. A real deployment makes its own and never changes them lightly: `auth`
+  # seals people's authenticator secrets and `records` signs agents' records.
+  - name: psp-keys
+    literals:
+      - auth=dededededededededededededededededededededededededededededededede
+      - records=ZGV2LW9ubHktZGV2LW9ubHktZGV2LW9ubHktZGV2LTA
   - { name: db-url-backoffice, literals: ["url=postgres://postgres:dev-only@postgres-backoffice:5432/openupi"] }
 patches:
   # k3s ships traefik; other clusters name their own class.

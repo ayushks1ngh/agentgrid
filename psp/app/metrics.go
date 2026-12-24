@@ -59,10 +59,10 @@ func (m *waitMutex) Lock() {
 }
 
 // noteWebhooks counts what is waiting. Caller holds gmu.
-func (a *App) noteWebhooks(open []*Order, now time.Time) {
+func (a *App) noteWebhooks(now time.Time) {
 	var n int64
 	oldest := now
-	for _, o := range open {
+	for _, o := range a.owing {
 		for _, d := range o.hooks {
 			if d.pending() {
 				n++

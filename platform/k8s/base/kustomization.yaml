@@ -1,14 +1,15 @@
 # Everything that is not a cell: the banks, the PSP, the cell router, the back
 # office and their datastores. Cells are added by an overlay (cells/cell-N).
 #
-# Secrets are NOT here. Each overlay supplies: admin-users, eval-signing, gateway-ops, psp-merchants, demo-pin,
+# Secrets are NOT here. Each overlay supplies: admin-users, eval-signing, gateway-ops, psp-merchants, psp-keys, demo-pin,
 # pg-password, db-url-backoffice, db-url-psp and one db-url-N per cell. The dev overlay
 # generates development values; production must provide them from a secret
 # manager (ADR-006), never from a file in this repository.
 #
-# Banks, PSP, router and back office run one replica: the banks and the PSP keep
-# their state in memory and the back office rebuilds its projection from Kafka on
-# start. Switches run two per cell (see cell/kustomization.yaml).
+# Banks, router and back office run one replica: the banks keep their state in
+# memory and the back office rebuilds its projection on start. The PSP runs two,
+# one leading and one ready to take over (ADR-109). Switches run two per cell
+# (see cell/kustomization.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

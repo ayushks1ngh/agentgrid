@@ -323,12 +323,19 @@ func TestRouterAndPSPNameExactlyTheCellsThatExist(t *testing.T) {
 // be a decision, so it fails here. A switch is the exception: it may, and does,
 // run several replicas, but only because its audit chain, risk counters and
 // outbox are in the cell's database (see TestSwitchReplicasShareAllTheirState).
+// The PSP is the other: a lease lets one of its pods act at a time (ADR-109).
 func TestOnlyStatelessWorkloadsRunMoreThanOneReplica(t *testing.T) {
 	for _, w := range workloads(dev(t)) {
 		n, _ := w.at("spec", "replicas").(int)
 		if w.s("metadata", "labels", "openupi/role") == "switch" {
 			if n < 2 {
 				t.Errorf("%s runs %d replicas; a cell's switch should run at least two so one can be lost", w.s("metadata", "name"), n)
+			}
+			continue
+		}
+		if w.s("metadata", "labels", "openupi/role") == "psp" { // one leads, one waits; see TestThePSPHasItsOwnDatabaseAndOneLeader
+			if n != 2 {
+				t.Errorf("%s runs %d replicas, want 2", w.s("metadata", "name"), n)
 			}
 			continue
 		}
@@ -447,7 +454,7 @@ func TestNothingIsOpenToEveryone(t *testing.T) {
 func TestEntryPointsAreReachableOnlyThroughTheIngressController(t *testing.T) {
 	objs := dev(t)
 	want := map[string][]string{ // role -> pod roles besides the ingress controller that may call it
-		"psp":        {"backoffice", "switch"},
+		"psp":        {"backoffice", "psp", "switch"},
 		"backoffice": {"agent"}, // the agent tool server reads the console and submits proposals
 	}
 	got := map[string][]string{}

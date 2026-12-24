@@ -143,6 +143,10 @@ spec:
         - podSelector: { matchLabels: { openupi/role: switch } }
         - podSelector: { matchLabels: { openupi/role: backoffice } }
       ports: [{ port: 9000 }]
+    # The two PSP pods: the one that does not lead passes requests on, on the port they came in at.
+    - from:
+        - podSelector: { matchLabels: { openupi/role: psp } }
+      ports: [{ port: 9000 }, { port: 9001 }]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

@@ -71,6 +71,7 @@ type ACPSession struct {
 	Order           map[string]string `json:"order,omitempty"`
 	merchant        string
 	created         time.Time
+	idem            string // the Idempotency-Key it was made with
 }
 
 type acpStore struct {
@@ -152,16 +153,31 @@ type acpIn struct {
 
 // ACPCreate starts a session. The same Idempotency-Key returns the same session.
 func (a *App) ACPCreate(m Merchant, in acpIn, idem string) (ACPSession, error) {
+	return a.acpKept(a.acpCreate(m, in, idem))
+}
+
+// acpKept stores the session a change returned; a change that is not stored is not confirmed.
+func (a *App) acpKept(s ACPSession, err error) (ACPSession, error) {
+	if err != nil {
+		return s, err
+	}
+	if err := a.keepACP(s.ID); err != nil {
+		return ACPSession{}, acpError{status: 503, Type: "processing_error", Code: "not_saved", Message: err.Error()}
+	}
+	return s, nil
+}
+
+func (a *App) acpCreate(m Merchant, in acpIn, idem string) (ACPSession, error) {
 	st := &a.acp
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.init()
 	if idem != "" {
-		if id, ok := st.idem[m.ID+"\x00"+idem]; ok {
-			return *st.m[id], nil
+		if s := st.m[st.idem[m.ID+"\x00"+idem]]; s != nil {
+			return *s, nil
 		}
 	}
-	s := &ACPSession{ID: randomID("cs_"), Buyer: in.Buyer, Currency: "inr", merchant: m.ID, created: a.now(),
+	s := &ACPSession{ID: randomID("cs_"), Buyer: in.Buyer, Currency: "inr", merchant: m.ID, created: a.now(), idem: idem,
 		PaymentProvider: map[string]any{"provider": acpProvider, "supported_payment_methods": []string{"upi"}},
 		FulfillmentOpts: []map[string]any{}, Messages: []acpMessage{}, Links: []map[string]any{}}
 	if err := a.acpPrice(m, s, in.Items); err != nil {
@@ -170,6 +186,7 @@ func (a *App) ACPCreate(m Merchant, in acpIn, idem string) (ACPSession, error) {
 	for id, old := range st.m { // sessions last a day
 		if a.now().Sub(old.created) > 24*time.Hour {
 			delete(st.m, id)
+			delete(st.idem, old.merchant+"\x00"+old.idem)
 		}
 	}
 	st.m[s.ID] = s
@@ -191,6 +208,10 @@ func (a *App) acpGet(m Merchant, id string) (*ACPSession, error) {
 
 // ACPUpdate changes the items or the buyer of an open session.
 func (a *App) ACPUpdate(m Merchant, id string, in acpIn) (ACPSession, error) {
+	return a.acpKept(a.acpUpdate(m, id, in))
+}
+
+func (a *App) acpUpdate(m Merchant, id string, in acpIn) (ACPSession, error) {
 	st := &a.acp
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -214,6 +235,10 @@ func (a *App) ACPUpdate(m Merchant, id string, in acpIn) (ACPSession, error) {
 
 // ACPCancel cancels an open session.
 func (a *App) ACPCancel(m Merchant, id string) (ACPSession, error) {
+	return a.acpKept(a.acpCancel(m, id))
+}
+
+func (a *App) acpCancel(m Merchant, id string) (ACPSession, error) {
 	st := &a.acp
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -263,7 +288,11 @@ func (a *App) ACPComplete(ctx context.Context, m Merchant, id string, in acpIn) 
 	if err != nil {
 		return ACPSession{}, err
 	}
-	paid, err := a.RedeemAgentToken(ctx, o.ID, in.PaymentData.Token)
+	paid := o
+	if o.Status != "PAID" && o.Status != "PROCESSING" { // else an earlier call paid it and stopped before it could say so
+		paid, err = a.RedeemAgentToken(ctx, o.ID, in.PaymentData.Token)
+	}
+	defer a.keepACP(id) // the order, which is stored already, says whether it was paid
 
 	st.mu.Lock()
 	defer st.mu.Unlock()

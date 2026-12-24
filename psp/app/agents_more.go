@@ -77,6 +77,12 @@ func needsApproval(v AgentView, to string, amount int64) string {
 }
 
 func (a *App) askApproval(reg AgentReg, in AgentPay, amount int64, reason string) AgentApproval {
+	ap := a.newApproval(reg, in, amount, reason)
+	_ = a.keepApproval(ap.ID) // if it is lost, the agent's next try asks again
+	return ap
+}
+
+func (a *App) newApproval(reg AgentReg, in AgentPay, amount int64, reason string) AgentApproval {
 	x := &a.agentX
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -126,21 +132,40 @@ func (a *App) DecideApproval(ctx context.Context, payer, id string, approve bool
 		ap.State = "DECLINED"
 		cp := *ap
 		x.mu.Unlock()
+		if err := a.keepApproval(id); err != nil {
+			x.mu.Lock()
+			defer x.mu.Unlock()
+			ap.State = "PENDING"
+			return *ap, err
+		}
 		return cp, nil
 	}
-	ap.State = "APPROVING" // one decision at a time
+	txn, err := a.newTxnID(payer)
+	if err != nil {
+		x.mu.Unlock()
+		return AgentApproval{}, err
+	}
+	// One decision at a time, stored with the id its payment will have, so that a crash while
+	// paying leaves something to look up and never a second purchase.
+	ap.State, ap.TxnID = "APPROVING", txn.String()
 	cp := *ap
 	x.mu.Unlock()
-	p, err := a.Pay(ctx, Input{From: payer, To: cp.To, Amount: rupees(cp.Amount), Note: cp.Note, PIN: pin})
+	if err = a.keepApproval(id); err == nil {
+		_, err = a.payChecked(ctx, Input{From: payer, To: cp.To, Amount: rupees(cp.Amount), Note: cp.Note, PIN: pin}, txn)
+	}
+	defer func() {
+		_ = a.keepApproval(id)
+		_ = a.keepPayment(txn.String())
+	}()
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if err != nil {
-		ap.State = "PENDING"
+		ap.State, ap.TxnID = "PENDING", ""
 		return *ap, err
 	}
-	ap.State, ap.TxnID = "APPROVED", p.TxnID
+	ap.State = "APPROVED"
 	a.mu.Lock()
-	if q := a.payments[p.TxnID]; q != nil {
+	if q := a.payments[ap.TxnID]; q != nil {
 		q.Agent = ap.Agent // shown under the agent; paid with the PIN, not from the reserve
 	}
 	a.mu.Unlock()
@@ -187,6 +212,9 @@ func (a *App) IssueAgentToken(reg AgentReg, payee, amount string, minutes int) (
 	}
 	x.tokens[tokenHash(tok)] = &agentToken{Hash: tokenHash(tok), Agent: reg.ID, Payee: payee, Amount: amt, Expires: exp}
 	x.mu.Unlock()
+	if err := a.keepToken(tokenHash(tok)); err != nil {
+		return nil, err
+	}
 	return map[string]any{"token": tok, "payee": payee, "amount": amt, "expiresAt": exp}, nil
 }
 
@@ -222,6 +250,9 @@ func (a *App) RedeemAgentToken(ctx context.Context, orderID, token string) (Orde
 	}
 	t.Used = true
 	x.mu.Unlock()
+	if err := a.keepSpent(t); err != nil {
+		return Order{}, err
+	}
 	reg, ok := a.agents.get(t.Agent)
 	if !ok || reg.Revoked {
 		return Order{}, fmt.Errorf("%w: the agent that made this token was stopped", ErrInvalid)
@@ -264,6 +295,7 @@ func (a *App) keepConsent(reg AgentReg, s AgentSetup, per, amt int64, payees []s
 	x.init()
 	x.consent[reg.ID] = rec
 	x.mu.Unlock()
+	_ = a.persist(docConsent, reg.ID, time.Time{}, func() any { return storeSealed(reg.ID, a.now(), rec) })
 }
 
 func (a *App) keepRequest(agent string, r *http.Request, body []byte) {
@@ -273,11 +305,13 @@ func (a *App) keepRequest(agent string, r *http.Request, body []byte) {
 	x.mu.Lock()
 	x.init()
 	l := append(x.requests[agent], rec)
-	if len(l) > 500 {
-		l = l[len(l)-500:]
+	if len(l) > requestsKept {
+		l = l[len(l)-requestsKept:]
 	}
 	x.requests[agent] = l
 	x.mu.Unlock()
+	at := a.now()
+	_ = a.persist(docRequest, randomID("req_"), at.Add(recordsKeptFor), func() any { return storeSealed(agent, at, rec) })
 }
 
 // Evidence is everything kept about an agent, for the payer or a dispute.

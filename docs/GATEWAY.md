@@ -10,7 +10,8 @@ An order is **paid only when the switch says its payment succeeded**. A payment 
 |---|---|
 | `MERCHANTS_FILE` | JSON list of shops: `{id, name, vpa, keySha256, webhookUrl, webhookSecret}`, plus optional branding (below). `keySha256` is the hex SHA-256 of the shop's first API key. Off without it. A development shop is in `platform/config/merchants.dev.json` (key `dev-shop-key`). |
 | `brandName`, `brandColor`, `logoUrl` (per shop, in `MERCHANTS_FILE`) | Optional branding for that shop's checkout page. `brandName`: up to 60 characters, shown instead of the shop name. `brandColor`: `#rgb` or `#rrggbb` only; sets the page's accent colour (buttons, highlights). `logoUrl`: an `https` address of at most 300 characters, no credentials; a `data:` image is not allowed. Anything else stops the PSP at start with a message naming the shop and the field. Without branding the page is unchanged. The example shop `dev-shop-branded` (key `dev-brand-key`) is in `platform/config/merchants.dev.json`. The public order endpoint returns `"brand": {"name","color","logoUrl"}` (only the fields set; absent when none), and the page checks it again before use. |
-| `GATEWAY_POSTGRES_URL` | Keeps orders, phone-code limits, queued webhooks, issued keys and links across restarts. Without it they are in memory. One PSP process per database. |
+| `GATEWAY_POSTGRES_URL` | Keeps orders, phone-code limits, queued webhooks, issued keys and links across restarts. Without it they are in memory. One PSP process per database, unless `PSP_HA` is on. |
+| `PSP_HA` | `true` lets several copies share that database: one leads, the others pass requests to it and take over. Needs `AUTH_KEY` and `AGENT_RECORD_KEY`; see `.env.example` (ADR-109). |
 | `GATEWAY_PUBLIC_URL` | Prefix for the links it hands out. |
 | `GATEWAY_OTP_REQUIRED`, `GATEWAY_NOTIFIER` | Phone check before a customer may pay; see below. |
 

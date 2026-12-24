@@ -125,6 +125,14 @@ func (a *App) checkDevice(ctx context.Context, vpa string) error {
 }
 
 func (a *App) verifyProof(vpa string, p DeviceProof) error {
+	err := a.checkProof(vpa, p)
+	if err == nil {
+		_ = a.keepDevice(vpa) // the passkey's use count
+	}
+	return err
+}
+
+func (a *App) checkProof(vpa string, p DeviceProof) error {
 	a.dev.mu.Lock()
 	defer a.dev.mu.Unlock()
 	keys := a.dev.keys[strings.ToLower(vpa)]
@@ -193,8 +201,17 @@ func (a *App) deviceRoutes(mux *http.ServeMux) {
 		}
 		pk.Name, pk.Added = "Phone", a.now().Unix()
 		a.dev.mu.Lock()
-		a.dev.keys[strings.ToLower(in.VPA)] = append(a.dev.keys[strings.ToLower(in.VPA)], pk)
+		vpa := strings.ToLower(in.VPA)
+		before := a.dev.keys[vpa]
+		a.dev.keys[vpa] = append(append([]authn.Passkey(nil), before...), pk)
 		a.dev.mu.Unlock()
+		if err := a.keepDevice(vpa); err != nil { // a lock that a restart would open is not a lock
+			a.dev.mu.Lock()
+			a.dev.keys[vpa] = before
+			a.dev.mu.Unlock()
+			writeJSON(w, 503, map[string]string{"error": "the device could not be saved, so the address is not locked to it; try again"})
+			return
+		}
 		writeJSON(w, 200, map[string]any{"bound": true})
 	})
 }

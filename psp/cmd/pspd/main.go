@@ -19,6 +19,8 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/ayushks1ngh/npci/adapters/openai"
@@ -27,6 +29,7 @@ import (
 	"github.com/ayushks1ngh/npci/core/metrics"
 	"github.com/ayushks1ngh/npci/psp/app"
 	"github.com/ayushks1ngh/npci/psp/authn"
+	"github.com/ayushks1ngh/npci/psp/ha"
 	"github.com/ayushks1ngh/npci/psp/pgauth"
 	"github.com/ayushks1ngh/npci/psp/pgorders"
 )
@@ -34,11 +37,11 @@ import (
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	// A secret can come from NAME_FILE, as vaults and Kubernetes deliver them (ADR-078).
-	if err := secretenv.Load("AUTH_KEY", "AUTH_POSTGRES_URL", "GATEWAY_POSTGRES_URL", "GATEWAY_OPS_TOKEN", "GATEWAY_NOTIFIER_TOKEN", "GATEWAY_NOTIFIER_SECRET", "BACKOFFICE_PSP_TOKEN", "GOOGLE_CLIENT_SECRET", "SMTP_PASSWORD", "TWILIO_AUTH_TOKEN"); err != nil {
+	if err := secretenv.Load("AUTH_KEY", "AUTH_POSTGRES_URL", "GATEWAY_POSTGRES_URL", "GATEWAY_OPS_TOKEN", "GATEWAY_NOTIFIER_TOKEN", "GATEWAY_NOTIFIER_SECRET", "BACKOFFICE_PSP_TOKEN", "AGENT_RECORD_KEY", "GOOGLE_CLIENT_SECRET", "SMTP_PASSWORD", "TWILIO_AUTH_TOKEN"); err != nil {
 		log.Error("bad configuration", "what", "secrets", "why", err.Error())
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // SIGTERM is how containers are stopped
 	defer stop()
 
 	cell, err := strconv.ParseUint(env("SWITCH_CELL", "1"), 10, 16)
@@ -117,7 +120,8 @@ func main() {
 		fatal(log, "GATEWAY_NOTIFIER", "want none, log, http or twilio")
 	}
 	// GATEWAY_POSTGRES_URL keeps orders, phone-code limits and queued webhooks across restarts.
-	// Without it they live in memory only. One PSP process may use a database at a time.
+	// Without it they live in memory only. One PSP process may use a database at a time, unless every
+	// one of them runs with PSP_HA.
 	var orders *pgorders.Store
 	if url := os.Getenv("GATEWAY_POSTGRES_URL"); url != "" {
 		st, err := pgorders.Connect(ctx, url, time.Minute)
@@ -281,16 +285,88 @@ func main() {
 			orders.Metrics(reg)
 		}
 	}
-	if err := a.LoadOrders(ctx); err != nil {
-		fatal(log, "GATEWAY_POSTGRES_URL", "loading orders: "+err.Error())
-	}
 	svcEvery, err := time.ParseDuration(env("SERVICES_INTERVAL", "5s"))
 	if err != nil || svcEvery <= 0 {
 		fatal(log, "SERVICES_INTERVAL", "want a duration such as 5s")
 	}
-	go a.RunServices(ctx, svcEvery) // due scheduled payments and reward points (ADR-037)
-	if len(gwc.Merchants) > 0 {
-		go a.RunGateway(ctx, 5*time.Second)
+	var background, servers sync.WaitGroup
+	lead := func(ctx context.Context) error { // everything only one copy may do
+		if err := a.LoadOrders(ctx); err != nil {
+			return err
+		}
+		background.Add(1)
+		go func() { defer background.Done(); a.RunServices(ctx, svcEvery) }() // due scheduled payments and reward points (ADR-037)
+		if len(gwc.Merchants) > 0 {
+			background.Add(1)
+			go func() { defer background.Done(); a.RunGateway(ctx, 5*time.Second) }()
+		}
+		return nil
+	}
+	// PSP_HA=true lets several copies share one database: one leads, the others pass requests to it
+	// and take over when it stops or dies (ADR-109). Every copy needs the same settings and keys.
+	var node *ha.Node
+	if os.Getenv("PSP_HA") == "true" {
+		switch {
+		case orders == nil:
+			fatal(log, "PSP_HA", "needs GATEWAY_POSTGRES_URL: the copies agree through it, and what one knows the next reads from it")
+		case os.Getenv("AGENT_RECORD_KEY") == "":
+			fatal(log, "PSP_HA", "needs AGENT_RECORD_KEY, or each copy would seal agents' records with a key of its own")
+		case len(gwc.Merchants) > 0 && (os.Getenv("AUTH_KEY") == "" || os.Getenv("AUTH_FILE") != ""):
+			fatal(log, "PSP_HA", "needs AUTH_KEY and no AUTH_FILE, so that accounts and sessions are in the database all copies share")
+		}
+		host := os.Getenv("PSP_HA_HOST") // the pod's IP on Kubernetes
+		if host == "" {
+			if host, err = os.Hostname(); err != nil {
+				fatal(log, "PSP_HA_HOST", err.Error())
+			}
+		}
+		ttl, err := time.ParseDuration(env("PSP_HA_TTL", "6s"))
+		if err != nil || ttl < time.Second {
+			fatal(log, "PSP_HA_TTL", "want a duration of a second or more, such as 6s")
+		}
+		node = ha.New(ha.Config{Lease: orders, Address: host, TTL: ttl, Lead: lead, Log: log})
+		background.Add(1)
+		go func() {
+			defer background.Done()
+			if err := node.Run(ctx); err != nil {
+				log.Error("stopping, to start again with what the store says now", "why", err.Error())
+				os.Exit(1)
+			}
+		}()
+	} else if err := lead(ctx); err != nil {
+		fatal(log, "GATEWAY_POSTGRES_URL", "loading orders: "+err.Error())
+	}
+	stopping := make(chan struct{}) // closed when ctx has ended and the other copies know
+	// serve runs one port until ctx ends and then lets the requests on it finish.
+	serve := func(name string, srv *http.Server, tls bool, listen func() error) {
+		if node != nil {
+			_, port, err := net.SplitHostPort(srv.Addr)
+			if err != nil {
+				fatal(log, name, err.Error())
+			}
+			p := ha.Peer{Scheme: "http", Port: port}
+			if tls {
+				p.Scheme, p.Transport = "https", signing.TLS.Transport().(*http.Transport)
+				p.Transport.TLSClientConfig.ServerName = env("PSP_HA_TLS_NAME", env("PSP_ID", "psp-alpha")) // copies are reached by IP; the certificate names the service
+			}
+			srv.Handler = node.Handler(p, srv.Handler)
+		}
+		servers.Add(2)
+		go func() {
+			defer servers.Done()
+			<-stopping
+			c, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if srv.Shutdown(c) != nil {
+				srv.Close() // a stream that never ends by itself
+			}
+		}()
+		go func() {
+			defer servers.Done()
+			if err := listen(); err != http.ErrServerClosed {
+				fatal(log, name, err.Error())
+			}
+		}()
 	}
 
 	// PSP_UI_ADDR serves the payer page and API, and nothing of the protocol, on
@@ -298,12 +374,7 @@ func main() {
 	// participants and an ingress reaches the people-facing port.
 	if ui := os.Getenv("PSP_UI_ADDR"); ui != "" {
 		uis := &http.Server{Addr: ui, Handler: a.UIHandler(), ReadHeaderTimeout: 5 * time.Second}
-		go func() { <-ctx.Done(); uis.Shutdown(context.Background()) }()
-		go func() {
-			if err := uis.ListenAndServe(); err != http.ErrServerClosed {
-				fatal(log, "PSP_UI_ADDR", err.Error())
-			}
-		}()
+		serve("PSP_UI_ADDR", uis, false, uis.ListenAndServe)
 		log.Info("psp page listening", "addr", ui)
 	}
 	// WHATSAPP_ADDR serves Twilio's incoming WhatsApp webhook, and nothing else, on a port of
@@ -318,22 +389,28 @@ func main() {
 		}
 		was := &http.Server{Addr: wa, ReadHeaderTimeout: 5 * time.Second, Handler: a.WhatsAppHandler(app.WhatsAppConfig{
 			AuthToken: os.Getenv("TWILIO_AUTH_TOKEN"), PublicURL: os.Getenv("TWILIO_WEBHOOK_URL"), Shops: shops})}
-		go func() { <-ctx.Done(); was.Shutdown(context.Background()) }()
-		go func() {
-			if err := was.ListenAndServe(); err != http.ErrServerClosed {
-				fatal(log, "WHATSAPP_ADDR", err.Error())
-			}
-		}()
+		serve("WHATSAPP_ADDR", was, false, was.ListenAndServe)
 		log.Info("whatsapp webhook listening", "addr", wa, "shops", len(shops))
 	}
 	srv := &http.Server{Addr: env("PSP_ADDR", ":9000"), Handler: signing.Wrap(a.Handler()), ReadHeaderTimeout: 5 * time.Second}
-	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
 	log.Info("psp listening", "addr", srv.Addr, "id", env("PSP_ID", "psp-alpha"))
-	err = signing.Serve(srv)
-	signing.Close() // flush spans
-	if err != http.ErrServerClosed {
-		fatal(log, "serve", err.Error())
+	serve("PSP_ADDR", srv, signing.TLS != nil, func() error { return signing.Serve(srv) })
+
+	<-ctx.Done()
+	if node != nil {
+		node.Leave()
 	}
+	close(stopping)
+	servers.Wait()
+	background.Wait()
+	if node != nil { // nothing of this copy is working any more, so the next may start
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := node.Release(c); err != nil {
+			log.Warn("could not hand over; the next copy waits for the lease to run out", "why", err.Error())
+		}
+		cancel()
+	}
+	signing.Close() // flush spans
 }
 
 func env(k, def string) string {

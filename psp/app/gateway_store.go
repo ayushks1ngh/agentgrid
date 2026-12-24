@@ -23,6 +23,11 @@ type Attempt struct {
 	Rail string `json:"rail,omitempty"`
 	// Agent is the AI agent that paid from its reserve, verified by this PSP (ADR-087, ADR-089).
 	Agent string `json:"agent,omitempty"`
+	// Logged: the payment itself is stored before it is sent (ADR-109), so an attempt whose payment
+	// was never stored was never sent. Attempts saved by older versions do not have it.
+	Logged bool `json:"logged,omitempty"`
+	// earlier: read from the store, so the process that made it is gone.
+	earlier bool
 }
 
 // stateAbandoned marks an attempt whose payment the switch has no record of,
@@ -106,6 +111,8 @@ type MemoryOrderStore struct {
 	mu   sync.Mutex
 	m    map[string]OrderRecord
 	docs map[string][]byte
+	when map[string]docTimes
+	seq  int64
 	Fail error // when set, Save returns it (to test a store that is down)
 }
 
@@ -132,17 +139,60 @@ func (s *MemoryOrderStore) Load(context.Context) ([]OrderRecord, error) {
 	return out, nil
 }
 
-func (s *MemoryOrderStore) SaveDoc(_ context.Context, kind, id string, doc []byte) error {
+type docTimes struct {
+	saved int64
+	until time.Time
+}
+
+func (s *MemoryOrderStore) SaveDoc(ctx context.Context, kind, id string, doc []byte) error {
+	return s.SaveDocUntil(ctx, kind, id, doc, time.Time{})
+}
+
+func (s *MemoryOrderStore) SaveDocUntil(_ context.Context, kind, id string, doc []byte, until time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Fail != nil {
 		return s.Fail
 	}
 	if s.docs == nil {
-		s.docs = map[string][]byte{}
+		s.docs, s.when = map[string][]byte{}, map[string]docTimes{}
 	}
-	s.docs[kind+"/"+id] = append([]byte(nil), doc...)
+	s.seq++
+	s.docs[kind+"/"+id], s.when[kind+"/"+id] = append([]byte(nil), doc...), docTimes{s.seq, until}
 	return nil
+}
+
+func (s *MemoryOrderStore) NewestDocs(ctx context.Context, kind string, n int) (map[string][]byte, error) {
+	all, err := s.LoadDocs(ctx, kind)
+	if err != nil || len(all) <= n {
+		return all, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := make([]string, 0, len(all))
+	for id := range all {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return s.when[kind+"/"+ids[i]].saved > s.when[kind+"/"+ids[j]].saved })
+	for _, id := range ids[n:] {
+		delete(all, id)
+	}
+	return all, nil
+}
+
+func (s *MemoryOrderStore) GetDoc(_ context.Context, kind, id string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	return append([]byte(nil), s.docs[kind+"/"+id]...), nil
+}
+
+func (s *MemoryOrderStore) Ping(context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Fail
 }
 
 func (s *MemoryOrderStore) LoadDocs(_ context.Context, kind string) (map[string][]byte, error) {
@@ -223,6 +273,13 @@ func orderFromRecord(r OrderRecord) *Order {
 // LoadOrders reads the stored orders into memory. Call it once at start, before
 // serving. Without a store (the default) orders live only in memory.
 func (a *App) LoadOrders(ctx context.Context) error {
+	if err := a.loadOrders(ctx); err != nil {
+		return err
+	}
+	return a.loadState(ctx)
+}
+
+func (a *App) loadOrders(ctx context.Context) error {
 	st := a.cfg.Gateway.Store
 	if st == nil {
 		return nil
@@ -238,7 +295,11 @@ func (a *App) LoadOrders(ctx context.Context) error {
 	}
 	for _, r := range recs {
 		o := orderFromRecord(r)
+		for _, at := range o.allAttempts() {
+			at.earlier = true
+		}
 		a.orders[o.ID] = o
+		a.index(o)
 		a.byRef[refKey(o.MerchantID, o.Test, o.OrderID)] = o.ID
 		for _, at := range o.Attempts {
 			a.byTxn[at.TxnID] = o
@@ -252,6 +313,7 @@ func (a *App) LoadOrders(ctx context.Context) error {
 // and otherwise only logged and retried: the order stays marked dirty and the
 // next tick saves it again.
 func (a *App) save(o *Order) error {
+	defer a.index(o)
 	st := a.cfg.Gateway.Store
 	if st == nil {
 		return nil
