@@ -1,0 +1,19 @@
+go 1.23.0
+
+use (
+	./adapters/anthropic
+	./adapters/kafka
+	./adapters/openai
+	./adapters/temporal
+	./agent
+	./agentd
+	./api
+	./backoffice
+	./bank
+	./core
+	./platform/k8s
+	./psp
+	./switch
+	./sdk/go
+	./tests/e2e
+)

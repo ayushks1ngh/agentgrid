@@ -1,0 +1,310 @@
+syntax = "proto3";
+
+package openupi.v1;
+
+import "google/protobuf/timestamp.proto";
+import "openupi/v1/common.proto";
+
+option go_package = "github.com/ayushks1ngh/npci/api/gen/openupi/v1;openupiv1";
+
+// BankService is what a bank implements. The switch calls it. A bank only ever
+// sees its own leg of a payment.
+service BankService {
+  // ValAdd asks the beneficiary bank whether the payee account can receive funds.
+  rpc ValAdd(ValAddRequest) returns (ValAddResponse);
+  // Debit places a hold on the remitter's account. It does not move money.
+  rpc Debit(DebitRequest) returns (DebitResponse);
+  // Credit posts funds to the beneficiary's account.
+  rpc Credit(CreditRequest) returns (CreditResponse);
+  // Capture turns a hold into a debit once the credit is confirmed.
+  rpc Capture(CaptureRequest) returns (CaptureResponse);
+  // Reversal releases a hold, or undoes a captured debit, at the remitter.
+  rpc Reversal(ReversalRequest) returns (ReversalResponse);
+  // CheckTxn reports what the bank did for a transaction. Used to resolve DEEMED.
+  rpc CheckTxn(CheckTxnRequest) returns (CheckTxnResponse);
+  // Report lists what the bank did for transactions first seen in a time
+  // window. The switch's reconciliation compares it with its own records.
+  rpc Report(ReportRequest) returns (ReportResponse);
+  // RegisterMandate records the payer's standing authorisation, after the bank
+  // has checked the PIN once. Registering the same mandate again is harmless.
+  rpc RegisterMandate(RegisterMandateRequest) returns (RegisterMandateResponse);
+  // CancelMandate ends a mandate. Later debits under it are refused.
+  rpc CancelMandate(CancelMandateRequest) returns (CancelMandateResponse);
+  // LiteTopUp moves money from the account into its Lite balance, after the
+  // bank checks the PIN (ADR-059). The Lite balance is an account at this bank;
+  // the switch and the PSP never hold it. Idempotent on (txn_id, msg_id).
+  rpc LiteTopUp(LiteTopUpRequest) returns (LiteTopUpResponse);
+  // LiteWithdraw moves the whole Lite balance back to the account. It needs no
+  // PIN: money returning to the payer's own account can only protect them.
+  rpc LiteWithdraw(LiteWithdrawRequest) returns (LiteWithdrawResponse);
+  // LiteBalance reports the Lite balance and what was spent from it today.
+  rpc LiteBalance(LiteBalanceRequest) returns (LiteBalanceResponse);
+  // ReserveCreate blocks money for one AI agent to spend (ADR-087), after the
+  // bank checks the PIN: like UPI Reserve Pay, the money moves into a reserve
+  // account at this bank, and the bank alone checks each debit against it.
+  // Idempotent on (txn_id, msg_id).
+  rpc ReserveCreate(ReserveCreateRequest) returns (ReserveCreateResponse);
+  // ReserveRelease ends a reserve and returns what is left (less any payment
+  // in flight) to the account. It needs no PIN: it can only protect the payer.
+  rpc ReserveRelease(ReserveReleaseRequest) returns (ReserveReleaseResponse);
+  // ReserveStatus reports what a reserve has left, has spent, and its rules.
+  rpc ReserveStatus(ReserveStatusRequest) returns (ReserveStatusResponse);
+}
+
+message ValAddRequest {
+  Header header = 1;
+  // Opaque reference from vpa-mapper. Never an account number.
+  string account_ref = 2;
+}
+
+message ValAddResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  // Display name of the payee, shown to the payer before confirming.
+  string payee_name = 3;
+}
+
+message DebitRequest {
+  Header header = 1;
+  string account_ref = 2;
+  Amount amount = 3;
+  // PIN block encrypted to this bank's key. The PSP and switch never see inside it.
+  bytes encrypted_pin_block = 4;
+  // A debit under a registered mandate carries no PIN. The bank itself checks
+  // the mandate: it is active and in its window, the amount is within the cap,
+  // the payee is the one the payer authorised, and enough time has passed since
+  // the last debit under it. The switch is not trusted to do these checks.
+  string mandate_id = 5;
+  // Required with mandate_id: who is being paid.
+  string payee_vpa = 6;
+  // A Lite payment (ADR-059) carries no PIN. The bank itself checks it: the
+  // amount is within the per-payment limit, the Lite balance covers it, and the
+  // day's Lite spending stays within the daily limit. The hold is on the Lite
+  // balance, never on the account.
+  bool lite = 7;
+  // A payment by an AI agent from a reserve (ADR-087) carries no PIN. The bank
+  // itself checks it: the reserve belongs to this account and to this agent, is
+  // not released or expired, the payee is allowed, the amount is within the
+  // per-payment cap, and the reserve covers it. The hold is on the reserve.
+  string reserve_id = 8;
+  // Required with reserve_id: the agent that asked for the payment.
+  string agent_id = 9;
+}
+
+message DebitResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  // Bank's reference for the hold. Present when code is OK.
+  string hold_ref = 3;
+}
+
+message CreditRequest {
+  Header header = 1;
+  string account_ref = 2;
+  Amount amount = 3;
+}
+
+message CreditResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  string credit_ref = 3;
+}
+
+message CaptureRequest {
+  Header header = 1;
+  string hold_ref = 2;
+}
+
+message CaptureResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+}
+
+message ReversalRequest {
+  Header header = 1;
+  string hold_ref = 2;
+}
+
+message ReversalResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+}
+
+message CheckTxnRequest {
+  Header header = 1;
+  // Fence makes the bank refuse any hold or credit for this transaction that
+  // has not happened yet (RESPONSE_CODE_TXN_CANCELLED). The reply and the fence
+  // are one atomic step, so a late request cannot slip in after the switch has
+  // decided what happened. The switch sets it when resolving a DEEMED transaction.
+  bool fence = 2;
+}
+
+message CheckTxnResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  // What this bank did for the transaction. All false means it did nothing.
+  bool hold_placed = 3;
+  bool credit_posted = 4;
+  bool captured = 5;
+  bool reversed = 6;
+  // Reference of the hold, when one was placed. Lets the switch capture or
+  // reverse a hold whose Debit reply it never received.
+  string hold_ref = 7;
+}
+
+message ReportRequest {
+  Header header = 1;
+  // Half-open window [from, to) on the time the bank first saw a transaction.
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+}
+
+// ReportEntry is the bank's record of one transaction.
+message ReportEntry {
+  string txn_id = 1;
+  bool hold_placed = 2;
+  bool credit_posted = 3;
+  bool captured = 4;
+  bool reversed = 5;
+  // Amount held at the remitter and amount credited at the beneficiary, minor units.
+  int64 hold_minor = 6;
+  int64 credit_minor = 7;
+  google.protobuf.Timestamp first_seen = 8;
+}
+
+message ReportResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  repeated ReportEntry entries = 3;
+}
+
+message RegisterMandateRequest {
+  Header header = 1;
+  string account_ref = 2;
+  string mandate_id = 3;
+  // Who may be paid under this mandate.
+  string payee_vpa = 4;
+  // The most one debit may be.
+  Amount max_amount = 5;
+  google.protobuf.Timestamp valid_from = 6;
+  google.protobuf.Timestamp valid_until = 7;
+  // Minimum time between two debits under the mandate. Zero means no minimum.
+  int32 min_interval_seconds = 8;
+  // The payer's PIN, checked once here and never again for this mandate.
+  bytes encrypted_pin_block = 9;
+}
+
+message RegisterMandateResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+}
+
+message CancelMandateRequest {
+  Header header = 1;
+  string account_ref = 2;
+  string mandate_id = 3;
+}
+
+message CancelMandateResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+}
+
+message LiteTopUpRequest {
+  Header header = 1;
+  string account_ref = 2;
+  Amount amount = 3;
+  // PIN block encrypted to this bank's key.
+  bytes encrypted_pin_block = 4;
+}
+
+message LiteTopUpResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  // The Lite balance after the top-up.
+  Amount balance = 3;
+}
+
+message LiteWithdrawRequest {
+  Header header = 1;
+  string account_ref = 2;
+}
+
+message LiteWithdrawResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  // What moved back to the account.
+  Amount withdrawn = 3;
+}
+
+message LiteBalanceRequest {
+  Header header = 1;
+  string account_ref = 2;
+}
+
+message LiteBalanceResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  Amount balance = 3;
+  // Lite payments captured or held today, in the bank's day.
+  Amount spent_today = 4;
+}
+
+message ReserveCreateRequest {
+  Header header = 1;
+  string account_ref = 2;
+  // Chosen by the PSP; unique per account.
+  string reserve_id = 3;
+  // The only agent that may spend from it.
+  string agent_id = 4;
+  // How much to block.
+  Amount amount = 5;
+  // The most one payment may take.
+  Amount per_payment = 6;
+  // When it stops paying, in Unix seconds. What is left stays blocked until released.
+  int64 expires_at_unix = 7;
+  // The payee addresses it may pay; empty means any payee.
+  repeated string payees = 8;
+  // PIN block encrypted to this bank's key.
+  bytes encrypted_pin_block = 9;
+}
+
+message ReserveCreateResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  Amount remaining = 3;
+}
+
+message ReserveReleaseRequest {
+  Header header = 1;
+  string account_ref = 2;
+  string reserve_id = 3;
+}
+
+message ReserveReleaseResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  // What moved back to the account.
+  Amount released = 3;
+}
+
+message ReserveStatusRequest {
+  Header header = 1;
+  string account_ref = 2;
+  string reserve_id = 3;
+}
+
+message ReserveStatusResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  // Free to spend now: the reserve less any payment in flight.
+  Amount remaining = 3;
+  // Captured or held from it so far.
+  Amount spent = 4;
+  Amount per_payment = 5;
+  int64 expires_at_unix = 6;
+  string agent_id = 7;
+  repeated string payees = 8;
+  // ACTIVE, EXPIRED or RELEASED.
+  string status = 9;
+}

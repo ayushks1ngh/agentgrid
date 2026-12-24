@@ -1,0 +1,26 @@
+# TLS-terminating entry for the payer app and the admin console. The class is not
+# named here because it depends on the cluster (the dev overlay sets traefik, the
+# class k3s ships). The certificate is the Secret `entry-tls`, which is NOT in
+# this repository: cert-manager or a secret manager provides it in production
+# (ADR-006), and `make k8s-up` makes a development one. Plain HTTP is not served
+# by these rules.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: entry
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  tls:
+    - hosts: [pay.openupi.example, console.openupi.example]
+      secretName: entry-tls
+  rules:
+    - host: pay.openupi.example
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: psp-alpha, port: { number: 9001 } } } }
+    - host: console.openupi.example
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: backoffice, port: { number: 8090 } } } }

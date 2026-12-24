@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backoffice
+  labels: { app.kubernetes.io/name: backoffice, app.kubernetes.io/part-of: openupi-app, openupi/role: backoffice }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: backoffice }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: backoffice, app.kubernetes.io/part-of: openupi-app, openupi/role: backoffice }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: backoffice
+          image: openupi/backoffice:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: 8090 }]
+          env:
+            - { name: BACKOFFICE_ADDR, value: ":8090" }
+            # One credential per person (ADR-031); the shared ADMIN_TOKEN is not set, so it is off.
+            - { name: ADMIN_USERS_FILE, value: "/admin-users/users.json" }
+            # Evaluation reports count only if the runner signed them with this key (ADR-033).
+            - { name: EVAL_SIGNING_KEY, valueFrom: { secretKeyRef: { name: eval-signing, key: key } } }
+            # The Shops page reads each PSP's merchant-gateway summary with this token (PSP_URLS).
+            - { name: GATEWAY_OPS_TOKEN, valueFrom: { secretKeyRef: { name: gateway-ops, key: token } } }
+            - { name: KAFKA_BROKERS, value: "redpanda:9092" }
+            - { name: POSTGRES_URL, valueFrom: { secretKeyRef: { name: db-url-backoffice, key: url } } }
+            - { name: BANK_URLS, value: "bank-a=https://bank-a:8081,bank-b=https://bank-b:8081" }
+            - { name: PSP_URLS, value: "psp-alpha=https://psp-alpha:9000" }
+            - { name: TLS_CERT_FILE, value: "/identity/tls.crt" }
+            - { name: TLS_KEY_FILE, value: "/identity/tls.key" }
+            - { name: TLS_CA_FILE, value: "/identity/ca.crt" }
+            - { name: SIGN_PARTICIPANT, value: "backoffice" }
+            - { name: SIGN_KEY_ID, value: "backoffice-1" }
+            - { name: SIGN_KEY_FILE, value: "/identity/sign.key" }
+            - { name: SIGN_KEYRING, value: "/sign/keyring.json" }
+            # The agent tool server's two console credentials: read-only, and "may submit a
+            # proposal and nothing else" (ADR-026). Without them that access is simply off.
+            - { name: ADMIN_READ_TOKEN, valueFrom: { secretKeyRef: { name: agent-console-tokens, key: read, optional: true } } }
+            - { name: ADMIN_PROPOSE_TOKEN, valueFrom: { secretKeyRef: { name: agent-console-tokens, key: propose, optional: true } } }
+            - { name: SETTLEMENT_DIR, value: "/data/settlement" }
+            - { name: RISK_RULES_PATH, value: "/config/risk-rules.json" }
+            - { name: WORKFLOW_ENGINE, value: "temporal" }
+            - { name: TEMPORAL_ADDRESS, value: "temporal:7233" }
+            # Incidents and runbooks (ADR-027): the monitor checks these services over
+            # HTTPS (it trusts the internal CA), and an approved restart runbook patches
+            # a Deployment through the Kubernetes API with this pod's service account.
+            - { name: MONITOR_INTERVAL, value: "30s" }
+            - { name: RUNBOOKS_PATH, value: "/runbooks/runbooks.json" }
+            - { name: HEALTH_URLS, value: "cellrouter=https://cellrouter:8080/healthz,switch-1=https://switch-1:8080/healthz,switch-2=https://switch-2:8080/healthz,bank-a=https://bank-a:8081/healthz,bank-b=https://bank-b:8081/healthz" }
+            - { name: RESTART_KUBE_API, value: "in-cluster" }
+            - { name: RESTART_KUBE_NAMESPACE, valueFrom: { fieldRef: { fieldPath: metadata.namespace } } }
+          # A cold start can wait up to DB_CONNECT_TIMEOUT (2m) for its database or Temporal
+          # before it listens. Without this, the liveness probe below would kill it after
+          # about a minute for being "unhealthy" while it is only waiting.
+          startupProbe: { httpGet: { path: /, port: http }, periodSeconds: 3, failureThreshold: 100 }
+          readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 3, failureThreshold: 10 }
+          livenessProbe: { httpGet: { path: /, port: http }, periodSeconds: 10, failureThreshold: 6, initialDelaySeconds: 10 }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: risk-rules, mountPath: /config, readOnly: true }
+            - { name: identity, mountPath: /identity, readOnly: true }
+            - { name: sign, mountPath: /sign, readOnly: true }
+            - { name: runbooks, mountPath: /runbooks, readOnly: true }
+            - { name: admin-users, mountPath: /admin-users, readOnly: true }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: backoffice-data }
+        - { name: risk-rules, configMap: { name: risk-rules } }
+        - { name: runbooks, configMap: { name: runbooks } }
+        - { name: admin-users, secret: { secretName: admin-users, defaultMode: 0440 } }
+        - { name: identity, secret: { secretName: identity-backoffice, defaultMode: 0440 } }
+        - { name: sign, secret: { secretName: sign-keyring, defaultMode: 0440 } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: backoffice-data }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backoffice
+  labels: { app.kubernetes.io/name: backoffice }
+spec:
+  selector: { app.kubernetes.io/name: backoffice }
+  ports: [{ name: http, port: 8090, targetPort: http }]

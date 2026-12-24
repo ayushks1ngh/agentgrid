@@ -1,0 +1,201 @@
+# Egress is denied by default: a compromised pod cannot reach the internet or a
+# peer it has no business with. Each rule below mirrors an ingress rule in
+# networkpolicies.yaml (a test checks that the two agree), so a path is either
+# open at both ends or closed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-egress }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+---
+# Name resolution is the one thing every pod needs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-dns }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: psp-to-router }
+spec:
+  podSelector: { matchLabels: { openupi/role: psp } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: router } }
+      ports: [{ port: 8080 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: psp-db } }
+      ports: [{ port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: router-to-switches }
+spec:
+  podSelector: { matchLabels: { openupi/role: router } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: switch } }
+      ports: [{ port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: switch-1-egress }
+spec:
+  podSelector: { matchLabels: { openupi/role: switch, openupi/cell: "1" } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: bank } }
+      ports: [{ port: 8081 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: psp } }
+      ports: [{ port: 9000 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: cell-db, openupi/cell: "1" } }
+      ports: [{ port: 5432 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: broker } }
+      ports: [{ port: 9092 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: workflow } }
+      ports: [{ port: 7233 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: switch-2-egress }
+spec:
+  podSelector: { matchLabels: { openupi/role: switch, openupi/cell: "2" } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: bank } }
+      ports: [{ port: 8081 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: psp } }
+      ports: [{ port: 9000 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: cell-db, openupi/cell: "2" } }
+      ports: [{ port: 5432 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: broker } }
+      ports: [{ port: 9092 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: workflow } }
+      ports: [{ port: 7233 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backoffice-egress }
+spec:
+  podSelector: { matchLabels: { openupi/role: backoffice } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: router } }
+        - podSelector: { matchLabels: { openupi/role: switch } }
+      ports: [{ port: 8080 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: bank } }
+      ports: [{ port: 8081 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: psp } }
+      ports: [{ port: 9000 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: backoffice-db } }
+      ports: [{ port: 5432 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: broker } }
+      ports: [{ port: 9092 }]
+    - to:
+        - podSelector: { matchLabels: { openupi/role: workflow } }
+      ports: [{ port: 7233 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: broker-to-itself }
+spec:
+  podSelector: { matchLabels: { openupi/role: broker } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: broker } }
+      ports: [{ port: 9092 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: workflow-to-itself }
+spec:
+  podSelector: { matchLabels: { openupi/role: workflow } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: workflow } }
+      ports: [{ port: 7233 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backup-1-egress }
+spec:
+  podSelector: { matchLabels: { openupi/role: backup, openupi/cell: "1" } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: cell-db, openupi/cell: "1" } }
+      ports: [{ port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backup-2-egress }
+spec:
+  podSelector: { matchLabels: { openupi/role: backup, openupi/cell: "2" } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: cell-db, openupi/cell: "2" } }
+      ports: [{ port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backup-backoffice-egress }
+spec:
+  podSelector: { matchLabels: { openupi/role: backup, openupi/db: backoffice } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: backoffice-db } }
+      ports: [{ port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backup-psp-egress }
+spec:
+  podSelector: { matchLabels: { openupi/role: backup, openupi/db: psp } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: psp-db } }
+      ports: [{ port: 5432 }]
+---
+# The agent tool server talks to the console and to nothing else in the cluster: not
+# the switch, a bank or a database (ADR-007). A model API, when a key is supplied, needs
+# an egress rule written for the environment, as the API server's is (see k8s-apiserver-policy).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: agent-egress }
+spec:
+  podSelector: { matchLabels: { openupi/role: agent } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { openupi/role: backoffice } }
+      ports: [{ port: 8090 }]

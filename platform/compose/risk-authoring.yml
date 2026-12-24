@@ -1,0 +1,30 @@
+# Lets the back office publish approved risk rules (ADR-029): the rules file moves
+# from a read-only bind mount to a volume the back office can write and the
+# switch reads, and the back office can read each switch's pseudonymised history
+# to test proposed rules on. Used with the base file:
+#   docker compose -f platform/compose/docker-compose.yml -f platform/compose/risk-authoring.yml up
+services:
+  risk-rules-init:
+    image: busybox:1.36
+    command: ["sh", "-c", "cp -n /config/risk-rules.json /risk/risk-rules.json && chmod 666 /risk/risk-rules.json && chmod 777 /risk"]
+    volumes: ["../config:/config:ro", "risk-rules:/risk"]
+  switch:
+    depends_on:
+      risk-rules-init: { condition: service_completed_successfully }
+    environment:
+      RISK_RULES_PATH: /risk/risk-rules.json
+      REPLAY_TOKEN: "${REPLAY_TOKEN:-dev-replay-token}"
+      REPLAY_KEY: "${REPLAY_KEY:-dev-replay-key-0123456789}"
+    volumes: ["risk-rules:/risk:ro"]
+  backoffice:
+    depends_on:
+      risk-rules-init: { condition: service_completed_successfully }
+    environment:
+      RISK_RULES_PATH: /risk/risk-rules.json
+      RISK_HISTORY_DIR: /risk/history
+      RISK_REPLAY_URLS: "http://switch:8080/replay"
+      REPLAY_TOKEN: "${REPLAY_TOKEN:-dev-replay-token}"
+      RISK_REPLAY_WINDOW: 24h
+    volumes: ["risk-rules:/risk"]
+volumes:
+  risk-rules:

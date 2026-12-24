@@ -1,0 +1,66 @@
+# Turns on mutual TLS and message signing (ADR-023) for the whole demo. Used by
+# `make demo-signed`, which first makes development keys and certificates in ./keys
+# (never commit them):
+#   docker compose -f platform/compose/docker-compose.yml -f platform/compose/signing.yml up --build
+# Each service gets its own private key; every service sees only the public key ring.
+x-ring: &ring
+  SIGN_KEYRING: /keys/keyring.json
+
+services:
+  switch:
+    environment:
+      <<: *ring
+      TLS_CERT_FILE: /keys/switch.crt
+      TLS_KEY_FILE: /keys/switch.key
+      TLS_CA_FILE: /keys/ca.crt
+      SWITCH_ID: switch-1
+      SWITCH_PSP_URLS: "psp-alpha=https://psp-alpha:9000"
+      SWITCH_BANKS: "bank-a=https://bank-a:8081,bank-b=https://bank-b:8081"
+      SIGN_PARTICIPANT: switch-1
+      SIGN_KEY_ID: switch-1-1
+      SIGN_KEY_FILE: /keys/switch-1-1.key
+    volumes: ["./keys:/keys:ro"]
+  bank-a:
+    environment:
+      <<: *ring
+      TLS_CERT_FILE: /keys/bank-a.crt
+      TLS_KEY_FILE: /keys/bank-a.key
+      TLS_CA_FILE: /keys/ca.crt
+      SIGN_PARTICIPANT: bank-a
+      SIGN_KEY_ID: bank-a-1
+      SIGN_KEY_FILE: /keys/bank-a-1.key
+    volumes: ["./keys:/keys:ro"]
+  bank-b:
+    environment:
+      <<: *ring
+      TLS_CERT_FILE: /keys/bank-b.crt
+      TLS_KEY_FILE: /keys/bank-b.key
+      TLS_CA_FILE: /keys/ca.crt
+      SIGN_PARTICIPANT: bank-b
+      SIGN_KEY_ID: bank-b-1
+      SIGN_KEY_FILE: /keys/bank-b-1.key
+    volumes: ["./keys:/keys:ro"]
+  psp-alpha:
+    environment:
+      <<: *ring
+      TLS_CERT_FILE: /keys/psp-alpha.crt
+      TLS_KEY_FILE: /keys/psp-alpha.key
+      TLS_CA_FILE: /keys/ca.crt
+      SWITCH_URL: "https://switch:8080"
+      SIGN_PARTICIPANT: psp-alpha
+      SIGN_KEY_ID: psp-alpha-1
+      SIGN_KEY_FILE: /keys/psp-alpha-1.key
+    volumes: ["./keys:/keys:ro"]
+  backoffice:
+    environment:
+      <<: *ring
+      TLS_CERT_FILE: /keys/backoffice.crt
+      TLS_KEY_FILE: /keys/backoffice.key
+      TLS_CA_FILE: /keys/ca.crt
+      BACKOFFICE_ID: backoffice
+      BANK_URLS: "bank-a=https://bank-a:8081,bank-b=https://bank-b:8081"
+      PSP_URLS: "psp-alpha=https://psp-alpha:9000"
+      SIGN_PARTICIPANT: backoffice
+      SIGN_KEY_ID: backoffice-1
+      SIGN_KEY_FILE: /keys/backoffice-1.key
+    volumes: ["./keys:/keys:ro", "backoffice-data:/data", "../config:/config:ro"]

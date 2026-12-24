@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Agentgrid is a UPI-style payments network you can run and learn from: pay by address, take payments in your shop, and see exactly what happened to every rupee. A demo network, no real money.">
+<title>Agentgrid · Payments you can see through</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/page.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<style>
+  :root {
+    --shadow: 0 1px 2px rgba(9, 30, 16, .05), 0 12px 32px rgba(9, 30, 16, .08);
+    --max: 1120px;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .4); color-scheme: dark } }
+  :root[data-theme=dark] {
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .4); color-scheme: dark }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font-body); }
+  a { color: var(--accent); }
+  img, svg { max-width: 100%; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+  .muted { color: var(--muted); }
+
+  .skip { position: absolute; left: -999px; top: 8px; background: var(--card); padding: 8px 14px; border-radius: 8px; z-index: 100; }
+  .skip:focus { left: 8px; }
+  .demo-strip { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 16px; font-size: 13px; color: var(--accent); background: var(--accent-soft); text-align: center; flex-wrap: wrap; }
+  .demo-strip b { font-weight: 650; }
+  header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 8px 24px; min-height: 64px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; color: var(--ink); text-decoration: none; }
+  .logo { display: block; width: 32px; height: 32px; flex: none; }
+  nav.links { display: flex; gap: 4px; margin-left: 8px; }
+  nav.links a { color: var(--muted); text-decoration: none; padding: 8px 12px; border-radius: 999px; font-size: 15px; }
+  nav.links a:hover { color: var(--accent); background: var(--accent-soft); }
+  .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .theme-toggle { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; font-size: 18px; background: transparent; color: var(--muted); border: 1px solid var(--line); cursor: pointer; }
+  .theme-toggle:hover { color: var(--accent); border-color: var(--accent); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: var(--radius-sm); font: inherit; font-weight: 600; text-decoration: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; transition: transform .08s, filter .15s, border-color .15s; }
+  .btn:hover { border-color: var(--accent); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { border: 0; color: var(--accent-ink); background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+  :root[data-theme=dark] .btn.primary { color: #0c0e19; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .btn.primary { color: #0c0e19; } }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.sm { min-height: 40px; padding: 0 16px; font-size: 14px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .hero { padding: 72px 0 56px; position: relative; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; inset: -20% -10% auto auto; width: 720px; height: 720px; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-2) 22%, transparent), transparent); pointer-events: none; z-index: 0; }
+  .hero .wrap { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; position: relative; z-index: 1; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
+  h1 { font-size: clamp(34px, 5.4vw, 58px); line-height: 1.06; letter-spacing: -.03em; margin: 18px 0 18px; }
+  h1 em { font-style: normal; background: linear-gradient(135deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: clamp(17px, 2vw, 20px); color: var(--muted); max-width: 52ch; margin: 0 0 28px; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  .fine { margin-top: 18px; font-size: 13.5px; color: var(--muted); }
+
+  /* the hero picture: a phone and a checkout, made of the same parts the product uses */
+  .stage { position: relative; display: grid; justify-items: center; min-height: 420px; }
+  .phone { width: min(300px, 78%); background: var(--card); border: 1px solid var(--line); border-radius: 32px; box-shadow: var(--shadow); overflow: hidden; }
+  .phone .top { padding: 22px 20px 26px; color: #fff; background: linear-gradient(135deg, #067b3e, #1a8446); }
+  .phone .top small { opacity: .85; font-size: 12px; }
+  .phone .amt { font-size: 38px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 18px; border-bottom: 1px solid var(--line); font-size: 14px; position: relative; }
+  .row:last-child { border-bottom: 0; }
+  .row::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--ok); }
+  .row.wait::before { background: var(--wait); }
+  .row b { display: block; font-weight: 600; }
+  .row span.sub { color: var(--muted); font-size: 12px; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--ok-bg); color: var(--ok); }
+  .pill.wait { background: var(--wait-bg); color: var(--wait); }
+  .float { position: absolute; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; font-size: 13px; }
+  .float.a { left: -14px; bottom: -6px; max-width: 210px; }
+  .float.b { right: -14px; top: -6px; display: flex; gap: 10px; align-items: center; }
+  .tick { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); font-weight: 700; flex: none; }
+
+  section.block { padding: 72px 0; }
+  section.block.alt { background: var(--card); border-block: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3.6vw, 38px); letter-spacing: -.025em; line-height: 1.15; margin: 0 0 12px; }
+  .head { max-width: 640px; margin-bottom: 40px; }
+  .head p { color: var(--muted); font-size: 18px; margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); }
+  section.alt .card { background: var(--raised); box-shadow: none; }
+  .card h3 { margin: 14px 0 6px; font-size: 18px; letter-spacing: -.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
+  .ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: s; list-style: none; padding: 0; margin: 0; }
+  .steps li { counter-increment: s; position: relative; padding: 24px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); }
+  .steps li::before { content: counter(s); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--accent-ink); font-weight: 700; background: linear-gradient(135deg, var(--accent), var(--accent-2)); margin-bottom: 14px; }
+  .steps h3 { margin: 0 0 6px; font-size: 18px; }
+  .steps p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .dev { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+  pre { margin: 0; padding: 20px; border-radius: var(--radius); background: #06180b; color: #e7e9ff; overflow-x: auto; font: 13.5px/1.65 ui-monospace, "SF Mono", Menlo, monospace; box-shadow: var(--shadow); }
+  pre .c { color: #789e81; } pre .k { color: #76ce90; } pre .s { color: #8fe3b4; }
+  .ticks { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 10px; }
+  .ticks li { display: flex; gap: 10px; align-items: flex-start; }
+  .ticks li::before { content: "✓"; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 2px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); font-size: 13px; font-weight: 700; }
+
+  .sec { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .band { margin: 0 20px; max-width: calc(var(--max) - 40px); }
+  .final { margin: 24px auto 72px; padding: 56px 28px; text-align: center; border-radius: 28px; color: #fff; background: radial-gradient(700px 300px at 20% 0%, rgba(255,255,255,.2), transparent 60%), linear-gradient(135deg, #067b3e, #1a8446 70%, #0a8b47); box-shadow: var(--shadow); }
+  .final h2 { color: #fff; } .final p { margin: 0 auto 26px; max-width: 46ch; color: rgba(255,255,255,.88); font-size: 18px; }
+  .final .btn { background: #fff; color: #067b3e; border: 0; } .final .btn.ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.55); }
+  .final .cta { justify-content: center; }
+
+  footer { border-top: 1px solid var(--line); padding: 32px 0 44px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; gap: 14px 28px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  footer nav { display: flex; gap: 18px; flex-wrap: wrap; } footer a { color: var(--muted); text-decoration: none; } footer a:hover { color: var(--accent); }
+
+  @media (max-width: 920px) {
+    .hero { padding: 40px 0 32px; } .hero .wrap { grid-template-columns: 1fr; gap: 36px; }
+    .grid, .steps { grid-template-columns: 1fr 1fr; } .dev { grid-template-columns: 1fr; gap: 28px; }
+    nav.links { display: none; }
+  }
+  @media (max-width: 600px) {
+    .wrap { padding: 0 16px; } section.block { padding: 48px 0; }
+    .grid, .steps, .sec { grid-template-columns: 1fr; }
+    .cta .btn { flex: 1 1 100%; } .stage { min-height: 0; }
+    .stage { gap: 12px; } .float, .float.a, .float.b { position: static; max-width: none; width: min(300px, 100%); }
+    .btn.sm.signin { display: none; } .band { margin: 0 12px; } .final { padding: 40px 20px; border-radius: 22px; }
+    header .wrap { min-height: 58px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+  @media (pointer: coarse) { footer nav { gap: 4px 18px; } footer nav a { display: inline-flex; align-items: center; min-height: 40px; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="demo-strip"><b>Demo network</b><span>· no real money moves</span></div>
+<header>
+  <div class="wrap">
+    <a class="brand" href="/"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--accent)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg>Agentgrid</a>
+    <nav class="links" aria-label="Sections"><a href="#features">Features</a><a href="#how">How it works</a><a href="#developers">Developers</a><a href="#security">Security</a></nav>
+    <div class="right">
+      <a class="btn sm signin" href="/login">Sign in</a>
+      <a class="btn sm primary" href="/login#signup">Get started</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow">● A UPI-style network you can run and learn from</span>
+        <h1>Payments you can <em>see through.</em></h1>
+        <p class="lead">Pay anyone by address, take payments in your shop, and follow every rupee from tap to settlement. When a bank is slow, you see <b>Pending</b>, never a made-up failure.</p>
+        <div class="cta">
+          <a class="btn primary" href="/login#signup">Create a shop account</a>
+          <a class="btn" href="/app">Try the payer demo</a>
+        </div>
+        <p class="fine">Business consoles are protected by a password and an authenticator code.</p>
+      </div>
+      <div class="stage" aria-hidden="true">
+        <div class="phone">
+          <div class="top"><small>Send to bob@beta</small><div class="amt">₹1,250.00</div></div>
+          <div class="row"><div><b>Bob</b><span class="sub">Today · dinner split</span></div><span class="pill">Paid</span></div>
+          <div class="row wait"><div><b>City Electricity</b><span class="sub">Today · demo biller</span></div><span class="pill wait">Pending</span></div>
+          <div class="row"><div><b>Chai Corner</b><span class="sub">Yesterday</span></div><span class="pill">Paid</span></div>
+        </div>
+        <div class="float b"><span class="tick">✓</span><div><b>Payment received</b><div class="muted">Order #A-1042 · ₹499</div></div></div>
+        <div class="float a"><b>Bank didn't answer?</b><div class="muted">It stays <b>Pending</b> until the bank confirms. Retrying can never pay twice.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block alt" id="features">
+    <div class="wrap">
+      <div class="head"><h2>Everything a payment network needs, in one place</h2><p>Built on the same rules real networks live by, made small enough to read.</p></div>
+      <div class="grid">
+        <article class="card"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span><h3>Pay by address</h3><p>Send to name@bank with your PIN. Scan or paste a UPI QR, request money, or set up autopay with a limit you control.</p></article>
+        <article class="card"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/></svg></span><h3>A gateway for shops</h3><p>Create orders with an API key, get a hosted checkout, signed webhooks, refunds and payment links, from any site.</p></article>
+        <article class="card"><span class="ico"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><h3>Bills, recharge, FASTag</h3><p>Pay demo billers, schedule a payment for later, and earn reward points that are always worked out from what really paid.</p></article>
+        <article class="card"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3>Honest about "pending"</h3><p>A timeout is never shown as a failure. Money is only called paid when the bank says so, and a retry reuses the same payment.</p></article>
+        <article class="card"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span><h3>Two locks on your console</h3><p>Password plus an authenticator code, every sign-in. Recovery codes if the phone is lost. Sessions end on their own.</p></article>
+        <article class="card"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg></span><h3>An assistant that only drafts</h3><p>Ask about your payments in plain words. It can prepare a payment for you to review, but only you can enter the PIN.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="how">
+    <div class="wrap">
+      <div class="head"><h2>Start taking payments in three steps</h2><p>No contract and no card forms. It is a demo network, so you can try everything.</p></div>
+      <ol class="steps">
+        <li><h3>Create your account</h3><p>Use your shop's id and API key to prove it is yours, then add an authenticator app.</p></li>
+        <li><h3>Create an order</h3><p>Your server calls the API (or use the Node SDK). Send your customer to the hosted checkout.</p></li>
+        <li><h3>Watch it settle</h3><p>See the order, the refund options and every webhook in your console, with a clear status on each.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="block alt" id="developers">
+    <div class="wrap dev">
+      <div>
+        <h2>Add checkout with a few lines</h2>
+        <p class="muted" style="font-size:18px;margin:0">Create the order on your server, redirect the customer, and trust the signed webhook, not the browser.</p>
+        <ul class="ticks"><li>Same order id and amount is the same order, so retries are safe</li><li>Webhooks are signed and retried for an hour</li><li>Brand the checkout with your name, colour and logo</li></ul>
+      </div>
+      <pre aria-label="Example code"><span class="c">// on your server</span>
+<span class="k">const</span> order = <span class="k">await</span> gw.createOrder({
+  orderId: <span class="s">"A-1042"</span>,
+  amount: <span class="s">"499.00"</span>,
+  returnUrl: <span class="s">"https://shop.example/thanks"</span>,
+});
+
+<span class="c">// send the customer to the hosted page</span>
+res.redirect(order.checkoutUrl);</pre>
+    </div>
+  </section>
+
+  <section class="block" id="security">
+    <div class="wrap">
+      <div class="head"><h2>Built to be careful with money</h2><p>These are rules the code enforces and the tests check, not promises.</p></div>
+      <div class="sec">
+        <article class="card"><h3>Pay once, even if you retry</h3><p>Every payment has an id. Send it twice and you get the same payment back, never a second one.</p></article>
+        <article class="card"><h3>The network never holds balances</h3><p>Banks keep the money. The switch only passes messages, and debits before it credits.</p></article>
+        <article class="card"><h3>Your PIN is never kept</h3><p>It is used once at the bank and cleared from the page. The assistant has no way to use it.</p></article>
+        <article class="card"><h3>Strong sign-in for staff</h3><p>Passwords are stored as slow hashes, authenticator secrets are encrypted, and wrong guesses lock the account for a while.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <div class="band wrap"><div class="final">
+    <h2>See how a payment really works</h2>
+    <p>Open the demo, make a payment, then watch it appear on a shop's console.</p>
+    <div class="cta"><a class="btn" href="/login#signup">Create a shop account</a><a class="btn ghost" href="/app">Open the payer demo</a></div>
+  </div></div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© Agentgrid · a demo and learning network. Not a bank or a payment service. No real money moves.</span>
+    <nav aria-label="Pages"><a href="/app">Payer app</a><a href="/services">Services</a><a href="/merchant">Merchant counter</a><a href="/docs">API reference</a><a href="/changelog">Changelog</a><a href="/status">Status</a><a href="/login">Sign in</a></nav>
+  </div>
+</footer>
+
+</body>
+</html>

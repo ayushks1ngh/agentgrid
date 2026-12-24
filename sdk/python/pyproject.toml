@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentgrid-pay"
+version = "0.2.0"
+description = "Agentgrid SDK: create orders, read them, refund, verify signed webhooks, and let AI agents pay from a bank-held reserve. No dependencies."
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = []
+
+[project.optional-dependencies]
+agent = ["cryptography>=41"]
+langchain = ["cryptography>=41", "langchain-core>=0.3"]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Ayush Kumar Singh" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Topic :: Office/Business :: Financial",
+]
+
+[project.urls]
+Homepage = "https://github.com/ayushks1ngh/agentgrid-sdk"
+Source = "https://github.com/ayushks1ngh/agentgrid-sdk/tree/main/python"
+Issues = "https://github.com/ayushks1ngh/agentgrid-sdk/issues"
+
+[tool.setuptools]
+py-modules = ["agentgrid_pay"]

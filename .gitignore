@@ -1,0 +1,21 @@
+.env
+*.pem
+*.key
+node_modules/
+dist/
+build/
+bin/
+*.log
+.DS_Store
+.idea/
+.vscode/
+platform/compose/.load.env
+platform/compose/.load.out
+platform/compose/agent-kill/stop
+platform/compose/keys/
+platform/k8s/.dev-tls/
+/agentd/agentd
+platform/k8s/.dev-identity/
+
+# Local credentials (Google client, SMTP, keys). Never committed.
+/credentials/

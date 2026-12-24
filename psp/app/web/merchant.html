@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Merchant · Agentgrid</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/page.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); }
+  a { color: var(--accent); }
+  header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; padding: 10px 20px; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { display: block; width: 30px; height: 30px; flex: none; }
+  header h1 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+  h2 { margin: 0 0 14px; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+  label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--muted); min-width: 0; }
+  input, select { font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 11px 12px; min-width: 0; min-height: 48px; transition: border-color .15s, box-shadow .15s, background .15s; }
+  input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+  input:hover, select:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); background: var(--card); }
+  button { font: inherit; font-weight: 500; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 9px 14px; cursor: pointer; min-height: 36px; transition: background .15s, border-color .15s, transform .08s, box-shadow .15s; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:focus-visible, summary:focus-visible, a:focus-visible, tr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); border-color: transparent; font-weight: 600; padding: 12px 16px; min-height: 48px; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent); }
+    button.primary:hover:not(:disabled) { filter: brightness(1.06); border-color: transparent; }
+  button:disabled { opacity: .55; cursor: default; box-shadow: none; }
+  .err { color: var(--bad); }
+  .good { color: var(--ok); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  @media (pointer: coarse) { button, summary { min-height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  header #psp { color: var(--muted); font-size: 12px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); }
+  header nav { margin-left: auto; display: flex; gap: 2px; align-items: center; }
+  header nav a { padding: 6px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap; }
+  header nav a:hover { background: var(--accent-soft); color: var(--accent); }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 20px 48px; display: grid; gap: 20px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+  section:first-child { border-top: 3px solid var(--accent); }
+  form { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+  label.wide { grid-column: 1 / -1; }
+  form > button { grid-column: 1 / -1; }
+  #amount { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  #msg { grid-column: 1 / -1; min-height: 1.4em; font-size: 14px; }
+  #msg:empty { min-height: 0; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px; display: grid; gap: 6px; background: var(--card); }
+  li:has(.b-ok) { border-left: 4px solid var(--ok); }
+  li:has(.b-bad) { border-left: 4px solid var(--bad); }
+  li:has(.b-wait) { border-left: 4px solid var(--wait); }
+  li:has(.b-info) { border-left: 4px solid var(--info); }
+  li.empty { border: 1px dashed var(--line); background: transparent; color: var(--muted); text-align: center; padding: 22px 14px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .amount { font-weight: 700; font-size: 19px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .who { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .badge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  .b-ok { color: var(--ok); background: var(--ok-bg); }
+  .b-bad { color: var(--bad); background: var(--bad-bg); }
+  .b-wait { color: var(--wait); background: var(--wait-bg); }
+  .b-info { color: var(--info); background: var(--info-bg); }
+  .meta { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; opacity: .85; }
+  .hint { margin: -6px 0 14px; color: var(--muted); font-size: 13px; }
+  #code:not(:empty) { margin-top: 16px; padding: 16px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); display: grid; justify-items: center; gap: 10px; text-align: center; }
+  #code img { display: block; padding: 10px; background: #fff; border-radius: var(--radius-sm); border: 1px solid var(--line); max-width: 100%; height: auto; }
+  @media (max-width: 520px) {
+    main { padding: 12px 12px 36px; gap: 14px; }
+    section { padding: 16px; border-radius: 14px; }
+    form { grid-template-columns: 1fr; }
+    input, select { font-size: 16px; }
+    header { padding: 10px 12px; }
+  }
+
+  .theme-toggle { display: inline-grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 10px; font-size: 18px; line-height: 1; background: transparent; color: var(--muted); border: 1px solid var(--line); cursor: pointer; flex: none; }
+  .theme-toggle:hover { color: var(--accent); border-color: var(--accent); }
+
+  .demo-strip { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 16px; font-size: 12.5px; color: var(--accent); background: var(--accent-soft); border-bottom: 1px solid var(--line); text-align: center; flex-wrap: wrap; }
+  .demo-strip b { font-weight: 650; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--accent)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg><h1>Agentgrid Merchant</h1></div>
+  <span id="psp">connecting…</span>
+  <nav><a href="/app">Payer app</a><a href="/console">Business console</a></nav>
+</header>
+<div class="demo-strip"><b>Demo network</b><span>· demo banks and shops · no real money moves</span></div>
+<main id="main" tabindex="-1">
+  <section>
+    <h2>New order</h2>
+    <p class="hint">A shop counter for trying the network. Show the code for the customer to scan, or send the customer a request. The page shows when the money arrives.</p>
+    <form id="oform" autocomplete="off">
+      <label>Shop account <select id="shop"></select></label>
+      <label>Order reference <input id="ref" maxlength="40" placeholder="order-1001" required></label>
+      <label>Amount (₹) <input id="amount" inputmode="decimal" placeholder="250.00" required></label>
+      <label>Customer address (to send a request) <input id="customer" list="vpas" placeholder="alice@alpha"></label>
+      <datalist id="vpas"></datalist>
+      <div id="msg" role="status" aria-live="polite"></div>
+      <button class="primary" id="qr" type="submit">Show payment code</button>
+      <button id="req" type="button">Send request instead</button>
+    </form>
+    <div id="code"></div>
+  </section>
+  <section>
+    <h2>Requests sent</h2>
+    <ul id="clist"><li class="empty">No requests yet.</li></ul>
+  </section>
+</main>
+<script src="/merchant.js"></script>
+</body>
+</html>

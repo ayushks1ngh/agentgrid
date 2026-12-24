@@ -1,0 +1,131 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bank-a
+  labels: { app.kubernetes.io/name: bank-a, app.kubernetes.io/part-of: openupi-app, openupi/role: bank }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: bank-a }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: bank-a, app.kubernetes.io/part-of: openupi-app, openupi/role: bank }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: bank-a
+          image: openupi/bank:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: 8081 }]
+          env:
+            - { name: BANK_ID, value: "bank-a" }
+            - { name: BANK_ADDR, value: ":8081" }
+            - { name: BANK_ACCOUNTS, value: "acct-alice:Alice:100000" }
+            - { name: BANK_PROFILE, value: "healthy" }
+            - { name: BANK_DEMO_PIN, valueFrom: { secretKeyRef: { name: demo-pin, key: pin } } }
+            - { name: TLS_CERT_FILE, value: "/identity/tls.crt" }
+            - { name: TLS_KEY_FILE, value: "/identity/tls.key" }
+            - { name: TLS_CA_FILE, value: "/identity/ca.crt" }
+            - { name: SIGN_PARTICIPANT, value: "bank-a" }
+            - { name: SIGN_KEY_ID, value: "bank-a-1" }
+            - { name: SIGN_KEY_FILE, value: "/identity/sign.key" }
+            - { name: SIGN_KEYRING, value: "/sign/keyring.json" }
+          # A cold start can wait up to DB_CONNECT_TIMEOUT (2m) for its database or Temporal
+          # before it listens. Without this, the liveness probe below would kill it after
+          # about a minute for being "unhealthy" while it is only waiting.
+          startupProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 3, failureThreshold: 100 }
+          readinessProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 3, failureThreshold: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 10, failureThreshold: 6, initialDelaySeconds: 10 }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: identity, mountPath: /identity, readOnly: true }
+            - { name: sign, mountPath: /sign, readOnly: true }
+      volumes:
+        - { name: identity, secret: { secretName: identity-bank-a, defaultMode: 0440 } }
+        - { name: sign, secret: { secretName: sign-keyring, defaultMode: 0440 } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-a
+  labels: { app.kubernetes.io/name: bank-a }
+spec:
+  selector: { app.kubernetes.io/name: bank-a }
+  ports: [{ name: http, port: 8081, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bank-b
+  labels: { app.kubernetes.io/name: bank-b, app.kubernetes.io/part-of: openupi-app, openupi/role: bank }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: bank-b }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: bank-b, app.kubernetes.io/part-of: openupi-app, openupi/role: bank }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: bank-b
+          image: openupi/bank:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: 8081 }]
+          env:
+            - { name: BANK_ID, value: "bank-b" }
+            - { name: BANK_ADDR, value: ":8081" }
+            - { name: BANK_ACCOUNTS, value: "acct-bob:Bob:5000,acct-biller-electricity:Demo Electricity:0,acct-biller-gas:Demo Gas:0,acct-biller-water:Demo Water:0,acct-biller-broadband:Demo Broadband:0,acct-biller-mobile:Demo Mobile prepaid:0,acct-biller-dth:Demo DTH:0,acct-biller-creditcard:Demo Credit card:0,acct-biller-fastag:Demo FASTag:0" }
+            - { name: BANK_PROFILE, value: "healthy" }
+            - { name: BANK_DEMO_PIN, valueFrom: { secretKeyRef: { name: demo-pin, key: pin } } }
+            - { name: TLS_CERT_FILE, value: "/identity/tls.crt" }
+            - { name: TLS_KEY_FILE, value: "/identity/tls.key" }
+            - { name: TLS_CA_FILE, value: "/identity/ca.crt" }
+            - { name: SIGN_PARTICIPANT, value: "bank-b" }
+            - { name: SIGN_KEY_ID, value: "bank-b-1" }
+            - { name: SIGN_KEY_FILE, value: "/identity/sign.key" }
+            - { name: SIGN_KEYRING, value: "/sign/keyring.json" }
+          # A cold start can wait up to DB_CONNECT_TIMEOUT (2m) for its database or Temporal
+          # before it listens. Without this, the liveness probe below would kill it after
+          # about a minute for being "unhealthy" while it is only waiting.
+          startupProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 3, failureThreshold: 100 }
+          readinessProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 3, failureThreshold: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 10, failureThreshold: 6, initialDelaySeconds: 10 }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: identity, mountPath: /identity, readOnly: true }
+            - { name: sign, mountPath: /sign, readOnly: true }
+      volumes:
+        - { name: identity, secret: { secretName: identity-bank-b, defaultMode: 0440 } }
+        - { name: sign, secret: { secretName: sign-keyring, defaultMode: 0440 } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-b
+  labels: { app.kubernetes.io/name: bank-b }
+spec:
+  selector: { app.kubernetes.io/name: bank-b }
+  ports: [{ name: http, port: 8081, targetPort: http }]

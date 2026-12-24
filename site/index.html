@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Agentgrid · Payment infrastructure for AI agents on UPI rails</title>
+<meta name="description" content="Agentgrid lets AI agents pay on UPI-style rails without ever authorising a payment: the payer blocks money for one agent at their own bank, the bank checks every payment, every request is signed, and anything unusual waits for the payer's PIN. Sandbox, India.">
+<meta property="og:title" content="Agentgrid · Payment rails AI agents can be trusted with">
+<meta property="og:description" content="Agent reserves, signed agent identity, approvals, pay-per-call over HTTP 402, one-call agent checkout and an MCP server for any agent. Sandbox, no real money.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://agentgrid.site">
+<meta name="theme-color" content="#08090b">
+<!-- The payment app's address. Links marked data-app point into it; empty hides them. -->
+<meta name="openupi:app" content="https://app.agentgrid.site">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/styles.css?v=14">
+<script src="/main.js?v=12" defer></script>
+<script src="/cookies.js?v=1" data-policy="/cookies" defer></script>
+<noscript><style>.viz:empty { display: none; }</style></noscript>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- Line icons used in the menus, drawn once. -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-reserve" viewBox="0 0 20 20"><rect x="3" y="3" width="4" height="4" rx="1"/><rect x="8" y="3" width="4" height="4" rx="1"/><rect x="13" y="3" width="4" height="4" rx="1"/><rect x="3" y="8" width="4" height="4" rx="1"/><rect x="8" y="8" width="4" height="4" rx="1"/><rect x="3" y="13" width="4" height="4" rx="1"/></symbol>
+  <symbol id="i-key" viewBox="0 0 20 20"><circle cx="7" cy="10" r="3.5"/><path d="M10.5 10H17M14.5 10v3M17 10v2.5"/></symbol>
+  <symbol id="i-approve" viewBox="0 0 20 20"><rect x="5" y="2.5" width="10" height="15" rx="2.5"/><path d="M7.8 10.2l1.6 1.6 3-3.2"/></symbol>
+  <symbol id="i-ladder" viewBox="0 0 20 20"><path d="M3 16h3.5v-3.5H10V9h3.5V5.5H17"/></symbol>
+  <symbol id="i-402" viewBox="0 0 20 20"><path d="M11 2.5L5 11h5l-1 6.5L15 9h-5l1-6.5z"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 20 20"><path d="M2.5 3.5h2l1.8 9h9l1.7-6.5H5.4"/><circle cx="8" cy="16" r="1.2"/><circle cx="14" cy="16" r="1.2"/></symbol>
+  <symbol id="i-token" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M6 10h3M12.5 8.5v3"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 20 20"><path d="M7 2.5v4M13 2.5v4M5 6.5h10v3a5 5 0 01-10 0v-3zM10 14.5v3"/></symbol>
+  <symbol id="i-shop" viewBox="0 0 20 20"><path d="M3 8l1.5-4.5h11L17 8M3 8h14M3 8v8.5h14V8M8 16.5v-4h4v4"/></symbol>
+  <symbol id="i-code" viewBox="0 0 20 20"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4M11 4.5l-2 11"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 20 20"><rect x="3.5" y="6.5" width="13" height="9.5" rx="2.5"/><path d="M10 3.5v3"/><circle cx="7.5" cy="11" r=".9"/><circle cx="12.5" cy="11" r=".9"/></symbol>
+  <symbol id="i-api" viewBox="0 0 20 20"><path d="M3 10h4l2-5 2 10 2-5h4"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 20 20"><path d="M5 2.5h6.5L15 6v11.5H5zM11.5 2.5V6H15M7.5 10h5M7.5 13h5"/></symbol>
+  <symbol id="i-ledger" viewBox="0 0 20 20"><path d="M3.5 16.5h13M5.5 13.5V9M10 13.5V5M14.5 13.5v-6"/></symbol>
+  <symbol id="i-box" viewBox="0 0 20 20"><path d="M10 2.5l6.5 3.5v8L10 17.5 3.5 14V6zM3.5 6L10 9.5 16.5 6M10 9.5v8"/></symbol>
+  <symbol id="i-list" viewBox="0 0 20 20"><path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9"/><circle cx="4" cy="5.5" r=".9"/><circle cx="4" cy="10" r=".9"/><circle cx="4" cy="14.5" r=".9"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></symbol>
+</svg>
+
+<header class="nav" id="top">
+  <div class="wrap nav-row">
+    <a class="mark" href="#top" aria-label="Agentgrid home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--acc)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg>
+      <span>Agentgrid</span>
+    </a>
+
+    <nav class="menu" aria-label="Main">
+      <!-- Plain links for readers without JavaScript. main.js swaps them for the dropdowns defined in its MENU list. -->
+      <ul class="menu-list" id="menu-list">
+        <li><a class="menu-link" href="#product">Product</a></li>
+        <li><a class="menu-link" href="#agents">Solutions</a></li>
+        <li><a class="menu-link" href="/docs">Resources</a></li>
+        <li><a class="menu-link" href="/docs">Docs</a></li>
+        <li><a class="menu-link" href="#developers">Developers</a></li>
+      </ul>
+    </nav>
+
+    <div class="nav-cta">
+      <a class="nav-signin" data-app="/login" href="https://app.agentgrid.site/login">Sign in to console</a>
+      <a class="btn solid sm pill" data-app="/login#signup" href="https://app.agentgrid.site/login#signup">Create account</a>
+      <button class="burger" type="button" aria-expanded="false" aria-controls="mnav" aria-label="Open menu"><span></span><span></span></button>
+    </div>
+  </div>
+
+  <div class="mnav" id="mnav" hidden>
+    <div class="mnav-body" id="mnav-body"></div>
+    <div class="mnav-cta">
+      <a class="btn ghost big" data-app="/login" href="https://app.agentgrid.site/login">Sign in to console</a>
+      <a class="btn solid big" data-app="/login#signup" href="https://app.agentgrid.site/login#signup">Create account</a>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+<section class="hero">
+  <div class="grid-bg" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Sandbox open · India · no real money moves</p>
+      <h1>Payment rails AI&nbsp;agents can be <em>trusted</em> with.</h1>
+      <p class="lede">Agentgrid is payment infrastructure for AI agents on UPI rails. A payer blocks money for one agent at their own bank, the bank checks every payment the agent makes, and anything unusual waits for the payer's PIN. <strong>Agents pay. They never authorise.</strong></p>
+      <div class="hero-cta">
+        <a class="btn solid big" data-app="/login#signup" href="https://app.agentgrid.site/login#signup">Start in the sandbox</a>
+        <a class="btn ghost big" href="#agents">See an agent pay <span aria-hidden="true">→</span></a>
+      </div>
+      <dl class="facts">
+        <div><dt>Agents in the authorisation path</dt><dd>0</dd></div>
+        <div><dt>Signature on every request</dt><dd>Ed25519</dd></div>
+        <div><dt>Autonomy, per capability</dt><dd>L0–L3</dd></div>
+      </dl>
+    </div>
+
+    <figure class="trace" aria-label="An example of an agent's payment moving through signature checks, the bank, the payer and the payment core">
+      <figcaption class="trace-head">
+        <span class="trace-title"><span class="win" aria-hidden="true"><i></i><i></i><i></i></span>agent payment trace</span>
+        <span class="live"><span class="pulse" aria-hidden="true"></span>live demo</span>
+      </figcaption>
+      <div class="trace-body">
+        <div class="trace-meta">
+          <span id="tr-agent">agt_groceries</span>
+          <span class="sep" aria-hidden="true">/</span>
+          <span id="tr-tool">pay</span>
+          <span class="amt" id="tr-amt">₹480.00</span>
+        </div>
+        <ol class="tsteps" id="tr-steps">
+          <li data-s="call"><span class="tk"></span><span class="nm">Signed request arrives</span><span class="ms"></span></li>
+          <li data-s="identity"><span class="tk"></span><span class="nm">Signature, timestamp and nonce checked</span><span class="ms"></span></li>
+          <li data-s="policy"><span class="tk"></span><span class="nm">Bank checks the reserve</span><span class="ms"></span></li>
+          <li data-s="human"><span class="tk"></span><span class="nm">Payer approves with PIN</span><span class="ms"></span></li>
+          <li data-s="core"><span class="tk"></span><span class="nm">Debit hold, then credit</span><span class="ms"></span></li>
+          <li data-s="audit"><span class="tk"></span><span class="nm">Receipt sealed</span><span class="ms"></span></li>
+        </ol>
+        <p class="tnote" id="tr-note" aria-live="polite">Every step is recorded before the next one starts.</p>
+      </div>
+      <div class="trace-foot"><span>receipt</span><code id="tr-hash">9f2c…e41a</code></div>
+    </figure>
+  </div>
+</section>
+
+<section class="band" aria-label="What the platform guarantees">
+  <div class="wrap promises">
+    <p><b>Agents never authorise.</b> The payer's bank decides every payment, against limits the payer set with their PIN.</p>
+    <p><b>Every request is signed.</b> Ed25519 over the method, path, time, nonce and body. A replay is refused.</p>
+    <p><b>A person keeps the PIN.</b> Over the cap or to a new payee, the payment waits for the payer.</p>
+    <p><b>Every payment leaves evidence.</b> Sealed receipts and an audit trail, allowed or refused.</p>
+  </div>
+</section>
+
+<!-- 01 · Product -->
+<section class="section" id="product">
+  <div class="wrap">
+    <div class="shead">
+      <span class="num" aria-hidden="true">01</span>
+      <div>
+        <p class="kicker">Product</p>
+        <h2>Money an agent can spend. <span>Within limits the payer's bank enforces.</span></h2>
+      </div>
+    </div>
+
+    <div class="feats">
+      <article class="feat" id="f-reserves">
+        <h3><b>Agent reserves.</b> Money a payer blocks at their bank for one agent, with the UPI PIN, like UPI Reserve Pay.</h3>
+        <div class="viz" data-viz="reserve" aria-hidden="true"></div>
+      </article>
+
+      <article class="feat" id="f-identity">
+        <h3><b>Signed agent identity.</b> Each request is signed with Ed25519, with a timestamp and a nonce. Keys are published.</h3>
+        <div class="viz" data-viz="log" aria-hidden="true"></div>
+      </article>
+
+      <article class="feat" id="f-approvals">
+        <h3><b>Approvals.</b> Over the per-payment cap, or to a payee the agent may not pay, the payer decides with their PIN.</h3>
+        <div class="viz" data-viz="approve" aria-hidden="true"></div>
+      </article>
+
+      <article class="feat" id="f-x402">
+        <h3><b>Pay per call.</b> An API answers HTTP 402, the agent pays, then retries with a sealed receipt.</h3>
+        <div class="viz" data-viz="x402" aria-hidden="true"></div>
+      </article>
+
+      <article class="feat" id="f-checkout">
+        <h3><b>One-tap checkout.</b> An agent pays a shop's order in one call, and the shop sees which agent paid.</h3>
+        <div class="viz" data-viz="order" aria-hidden="true"></div>
+      </article>
+
+      <article class="feat" id="f-mcp">
+        <h3><b>MCP for any agent.</b> One command connects an agent to its budget, with tools to pay and to check before it does.</h3>
+        <div class="viz" data-viz="mcp" aria-hidden="true"></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- 02 · Ready for AI agents -->
+<section class="section" id="agents">
+  <div class="wrap">
+    <div class="shead">
+      <span class="num" aria-hidden="true">02</span>
+      <div>
+        <p class="kicker">For AI agent builders</p>
+        <h2>Ready for AI agents. <span>Give an agent a budget, not a card. It pays what it may and asks for the rest.</span></h2>
+      </div>
+    </div>
+
+    <div class="agents-grid">
+      <ul class="benefits">
+        <li><b>A budget, not a PIN.</b><span>The payer sets an amount, a per-payment cap, an end date and, if they like, the payees. The agent never sees the PIN.</span></li>
+        <li><b>The bank says no.</b><span>Outside the reserve, the payer's bank refuses the payment. There is nothing for the agent to talk its way around.</span></li>
+        <li><b>Retries are safe.</b><span>One idempotency key per purchase. Retrying with the same key can never pay twice.</span></li>
+      </ul>
+
+      <figure class="flow" aria-labelledby="flow-cap">
+        <svg viewBox="0 0 360 470" role="img" aria-labelledby="flow-title flow-desc">
+          <title id="flow-title">One reserve, three payments</title>
+          <desc id="flow-desc">An agent has ₹2,000 reserved. Paying ₹480 for groceries succeeds. Paying ₹1,200 is over the cap, so it waits, the payer approves it, and it succeeds. Paying ₹90 to a payee that is not allowed is refused by the bank.</desc>
+          <g class="fl-lines">
+            <path id="p1" d="M180 58 V96 H60 V138"/>
+            <path id="p2" d="M180 58 V138"/>
+            <path id="p3" d="M180 58 V96 H300 V138"/>
+            <path d="M60 192 V398"/>
+            <path class="amb" d="M180 192 V250"/>
+            <path d="M180 304 V398"/>
+            <path class="red" d="M300 192 V398"/>
+          </g>
+          <g class="fl-dots">
+            <path d="M180 58 V96 H60 V138 M60 192 V398"/>
+            <path class="amb" d="M180 58 V138 M180 192 V250"/>
+            <path class="d2" d="M180 304 V398"/>
+            <path class="red" d="M180 58 V96 H300 V138 M300 192 V398"/>
+          </g>
+          <g class="fl-node top"><rect x="80" y="14" width="200" height="44" rx="10"/><text x="180" y="34">reserve ₹2,000</text><text class="sub" x="180" y="49">agt_groceries · cap ₹1,000</text></g>
+          <g class="fl-node"><rect x="8" y="138" width="104" height="54" rx="10"/><text x="60" y="161">pay ₹480</text><text class="sub" x="60" y="177">groceries</text></g>
+          <g class="fl-node amber"><rect x="128" y="138" width="104" height="54" rx="10"/><text x="180" y="161">pay ₹1,200</text><text class="sub" x="180" y="177">needs approval</text></g>
+          <g class="fl-node"><rect x="248" y="138" width="104" height="54" rx="10"/><text x="300" y="161">pay ₹90</text><text class="sub" x="300" y="177">not allowed</text></g>
+          <g class="fl-node amber"><rect x="128" y="250" width="104" height="54" rx="10"/><text x="180" y="273">payer's PIN</text><text class="sub" x="180" y="289">approved</text></g>
+          <g class="fl-end ok"><circle cx="60" cy="414" r="16"/><path d="M53 414l5 5 9-10"/><text x="60" y="452">paid</text></g>
+          <g class="fl-end ok"><circle cx="180" cy="414" r="16"/><path d="M173 414l5 5 9-10"/><text x="180" y="452">paid</text></g>
+          <g class="fl-end no"><circle cx="300" cy="414" r="16"/><path d="M294 408l12 12M306 408l-12 12"/><text x="300" y="452">refused by bank</text></g>
+        </svg>
+        <figcaption id="flow-cap" class="sr">The bank applies the reserve to each payment; only the payer can approve an exception.</figcaption>
+      </figure>
+
+      <div class="chat" id="chat">
+        <div class="chat-head"><span class="win" aria-hidden="true"><i></i><i></i><i></i></span><span>agent · agentgrid-pay</span></div>
+        <ol class="chat-body" aria-label="An example conversation with an AI agent that pays">
+          <li class="c-user">Buy this week's groceries from Raju Stores, under ₹600.</li>
+          <li class="c-work">Worked for 2s</li>
+          <li class="c-tool"><span class="t-name">reserve_status</span><span class="t-out">remaining 200000 paise · cap 100000 · rajustores@bank allowed</span></li>
+          <li class="c-agent">₹2,000 left, and Raju Stores is on your list. The basket comes to ₹480.</li>
+          <li class="c-tool"><span class="t-name">pay</span><span class="t-arg">to rajustores@bank · ₹480.00 · key 7c1e…</span><span class="t-out ok">paid · receipt sealed</span></li>
+          <li class="c-agent">Done. Paid ₹480.00 to Raju Stores for rice, dal, oil and onions. ₹1,520 is left in your reserve, and I kept the receipt.</li>
+        </ol>
+        <div class="chat-input" aria-hidden="true"><span>Ask your agent to buy something…</span><span class="send">↵</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 · Platform -->
+<section class="section" id="platform">
+  <div class="wrap">
+    <div class="shead">
+      <span class="num" aria-hidden="true">03</span>
+      <div>
+        <p class="kicker">Platform</p>
+        <h2>Two planes, one hard line between them. <span>A deterministic core moves the money. The agent plane works around it, and the line is enforced in code, not left to the prompt.</span></h2>
+      </div>
+    </div>
+    <div class="planes">
+      <article class="plane">
+        <header><span class="tag">Agent plane</span><h3>Proposes</h3></header>
+        <ul class="nodes">
+          <li><b>Identity</b><span>Each agent has its own id and key</span></li>
+          <li><b>Policy</b><span>An allow-list of tools, scopes and amount caps</span></li>
+          <li><b>Tools over MCP</b><span>Typed and idempotent, from the same contracts as the API</span></li>
+          <li><b>Evals</b><span>Measured before any capability gains autonomy</span></li>
+          <li><b>Audit</b><span>Every call, allowed or refused, with sealed evidence</span></li>
+        </ul>
+      </article>
+      <div class="boundary" aria-label="The authorisation boundary">
+        <span class="line" aria-hidden="true"></span>
+        <span class="label">authorisation boundary</span>
+        <span class="bflow" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="sub">requests cross, decisions come back</span>
+      </div>
+      <article class="plane core">
+        <header><span class="tag">Payment core</span><h3>Decides and moves money</h3></header>
+        <ul class="nodes">
+          <li><b>Hold before credit</b><span>Money is reserved at the payer's bank first</span></li>
+          <li><b>Idempotent by design</b><span>The same request twice is one payment</span></li>
+          <li><b>Pending, never fake-failed</b><span>A lost reply becomes DEEMED and is checked</span></li>
+          <li><b>No balances at the switch</b><span>Banks hold the money; the network routes it</span></li>
+          <li><b>Signed and mutually authenticated</b><span>Every message between services</span></li>
+        </ul>
+      </article>
+    </div>
+    <div class="ops">
+      <p class="ops-label">Agents also run the back office, and propose rather than act:</p>
+      <ul>
+        <li><b>Transaction copilot</b><span>Explains any payment from its events</span></li>
+        <li><b>Reconciliation and disputes</b><span>Matches settlement files, triages disputes</span></li>
+        <li><b>Incidents</b><span>Proposes the next step from a reviewed runbook</span></li>
+        <li><b>Bank onboarding</b><span>Proves an adapter against a conformance suite</span></li>
+        <li><b>Risk rules</b><span>Drafts and backtests rules; people publish them</span></li>
+        <li><b>Shop assistant</b><span>Answers from the shop's own orders</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 04 · Trust -->
+<section class="section deep" id="trust">
+  <div class="wrap">
+    <div class="shead">
+      <span class="num" aria-hidden="true">04</span>
+      <div>
+        <p class="kicker">Trust</p>
+        <h2>Autonomy is earned, one capability at a time. <span>Set per capability, not per agent, and raised only when evaluations show it is safe.</span></h2>
+      </div>
+    </div>
+    <div class="trust-grid">
+      <ul class="ticks">
+        <li>Some actions can never be autonomous, whatever the setting says: upholding a dispute, any restart, risk rules and onboarding.</li>
+        <li>Evaluations include cases where the right answer is to do nothing.</li>
+        <li>Results are signed, and the agent being measured cannot promote itself.</li>
+        <li>A kill switch per agent, or for all of them, with no restart.</li>
+      </ul>
+      <div class="ladder" role="tablist" aria-label="Autonomy levels">
+        <button role="tab" type="button" aria-selected="false" tabindex="-1" data-l="0"><b>L0</b><span>Manual</span></button>
+        <button role="tab" type="button" aria-selected="false" tabindex="-1" data-l="1"><b>L1</b><span>Suggest</span></button>
+        <button role="tab" type="button" aria-selected="true" tabindex="0" data-l="2"><b>L2</b><span>Act with review</span></button>
+        <button role="tab" type="button" aria-selected="false" tabindex="-1" data-l="3"><b>L3</b><span>Autonomous, narrow</span></button>
+        <div class="ladder-panel" role="tabpanel" aria-live="polite">
+          <p class="lp-title" id="lp-title">L2 · Act with review</p>
+          <p class="lp-body" id="lp-body">The agent prepares the change in full: amounts, evidence, the runbook step. Nothing happens until a person approves it, and two people for anything above the limit.</p>
+          <p class="lp-ex" id="lp-ex"><span>Example</span> A refund proposal joins the two-person approval queue.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 · Developers -->
+<section class="section" id="developers">
+  <div class="wrap">
+    <div class="shead">
+      <span class="num" aria-hidden="true">05</span>
+      <div>
+        <p class="kicker">Developers</p>
+        <h2>Bring your own agent. Or your own code. <span>An MCP server for agents and for shops, and SDKs in five languages that all pass the same shared test cases.</span></h2>
+      </div>
+    </div>
+    <div class="dev-grid">
+      <ul class="ticks">
+        <li>Agents connect with a one-time token the payer gets when they register the agent.</li>
+        <li>Or sign each HTTP request with Ed25519; active keys are published at <code>/.well-known/agent-keys</code>.</li>
+        <li>Shops give their own agents scoped keys, such as <code>orders:read</code>, never a full key.</li>
+        <li>Test mode with a simulator for declines, slow banks and pending payments.</li>
+        <li>Agents read the rules in one file: <a href="/agentgrid.md">agentgrid.md</a>.</li>
+      </ul>
+      <div class="code-card">
+        <div class="tabs" role="tablist" aria-label="Connect">
+          <button role="tab" type="button" aria-selected="true" data-tab="mcp">MCP</button>
+          <button role="tab" type="button" aria-selected="false" tabindex="-1" data-tab="node">Node</button>
+          <button role="tab" type="button" aria-selected="false" tabindex="-1" data-tab="python">Python</button>
+          <button role="tab" type="button" aria-selected="false" tabindex="-1" data-tab="go">Go</button>
+          <button role="tab" type="button" aria-selected="false" tabindex="-1" data-tab="php">PHP</button>
+          <button role="tab" type="button" aria-selected="false" tabindex="-1" data-tab="java">Java</button>
+        </div>
+        <div class="install"><code id="install-cmd">claude mcp add --transport http agentgrid-pay https://&lt;psp-host&gt;/agent/mcp --header "Authorization: Bearer aat_..."</code><button class="copy" id="copy" type="button">Copy</button></div>
+        <pre class="code" id="code-sample" tabindex="0" aria-label="Code sample"><code>// Tools an agent gets on its payer's reserve:
+reserve_status      // what is left, the cap, the payees
+pay                 // pay a UPI address
+pay_order           // pay a shop's checkout order
+pay_api_call        // pay an API that answered 402
+make_payment_token  // one payee, one exact amount
+approval_status     // did the payer approve?</code></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 · Rails -->
+<section class="section" id="rails">
+  <div class="wrap">
+    <div class="shead">
+      <span class="num" aria-hidden="true">06</span>
+      <div>
+        <p class="kicker">Rails</p>
+        <h2>Underneath: a complete payment network. <span>A switch, banks, a payment app and a merchant gateway, working end to end.</span></h2>
+      </div>
+    </div>
+    <div class="rails">
+      <div><b>QR checkout</b><span>The standard <code>upi://pay</code> code every UPI app reads</span></div>
+      <div><b>UPI Lite</b><span>Small payments in one tap, from a balance the bank holds</span></div>
+      <div><b>GST invoices</b><span>Gapless numbers, tax per line, a pay link on each</span></div>
+      <div><b>Autopay</b><span>Subscriptions on mandates the payer's bank enforces</span></div>
+      <div><b>8 languages</b><span>Checkout, invoices and links in each customer's language</span></div>
+      <div><b>WhatsApp orders</b><span>A message becomes a draft invoice</span></div>
+      <div><b>Two-person refunds</b><span>Above a limit, one asks and another approves</span></div>
+      <div><b>Back office</b><span>Settlement, reconciliation, disputes, audit</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section cta">
+  <div class="wrap">
+    <div class="cta-box">
+      <div class="grid-bg" aria-hidden="true"></div>
+      <h2>Give your agent a budget, not your PIN.</h2>
+      <p>Start in the sandbox today: demo banks, no real money.</p>
+      <div class="hero-cta">
+        <a class="btn solid big" data-app="/login#signup" href="https://app.agentgrid.site/login#signup">Sign up</a>
+        <a class="btn ghost big" href="https://github.com/ayushks1ngh/agentgrid-sdk" rel="noopener">Get the SDKs</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="mark" href="#top" aria-label="Agentgrid, back to top">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--acc)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg>
+          <span>Agentgrid</span>
+        </a>
+        <p>Payment infrastructure for AI agents on UPI rails.</p>
+      </div>
+      <nav class="foot-col" aria-label="Product">
+        <p class="foot-h">Product</p>
+        <a href="#f-reserves">Agent reserves</a>
+        <a href="#f-identity">Signed agent identity</a>
+        <a href="#f-approvals">Approvals</a>
+        <a href="#f-x402">Pay per call</a>
+        <a href="#f-checkout">Agent checkout</a>
+        <a href="#rails">Rails</a>
+      </nav>
+      <nav class="foot-col" aria-label="Developers">
+        <p class="foot-h">Developers</p>
+        <a href="/docs">Docs</a>
+        <a href="/agentgrid.md">agentgrid.md</a>
+        <a href="#developers">MCP and SDKs</a>
+        <a href="https://github.com/ayushks1ngh/agentgrid-sdk" rel="noopener">GitHub</a>
+        <a href="https://www.npmjs.com/package/agentgrid" rel="noopener">npm</a>
+        <a href="https://pypi.org/project/agentgrid-pay/" rel="noopener">PyPI</a>
+      </nav>
+      <div class="foot-col">
+        <p class="foot-h">Company</p>
+        <a data-app="/login" href="https://app.agentgrid.site/login">Log in</a>
+        <span>Privacy <small>soon</small></span>
+        <span>Terms <small>soon</small></span>
+        <a href="/cookies">Cookie policy</a>
+        <a href="#" data-cookie-settings>Cookie settings</a>
+      </div>
+    </div>
+    <div class="foot-base">
+      <p>© 2026 Agentgrid</p>
+      <p>A UPI-style network in sandbox: demo banks, no real money. Not affiliated with NPCI.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

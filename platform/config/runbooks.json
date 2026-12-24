@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "restartable": ["cellrouter", "switch-1", "switch-2"],
+  "runbooks": [
+    {
+      "id": "RB-DEEMED-BACKLOG",
+      "autoRunnable": true,
+      "title": "Reconcile and resume payments stuck in DEEMED",
+      "appliesTo": ["DEEMED_BACKLOG"],
+      "steps": [{"op": "reconcile"}, {"op": "auto_resolve_exceptions"}, {"op": "verify_signal"}]
+    },
+    {
+      "id": "RB-EXCEPTION-SPIKE",
+      "autoRunnable": true,
+      "title": "Reconcile, auto-resolve what the switch can resume, and check the count fell",
+      "appliesTo": ["EXCEPTION_SPIKE"],
+      "steps": [{"op": "reconcile"}, {"op": "auto_resolve_exceptions"}, {"op": "verify_signal"}]
+    },
+    {
+      "id": "RB-NOTIFY-DEAD-ESCALATE",
+      "title": "Hand dead-lettered notifications to the service owner",
+      "appliesTo": ["NOTIFY_DEAD"],
+      "steps": [
+        {"op": "note", "params": {"text": "Notifications to a PSP are being given up on; the owner should check that PSP's callback endpoint."}},
+        {"op": "escalate", "params": {"to": "owner"}}
+      ]
+    },
+    {
+      "id": "RB-ESCALATE-SERVICE",
+      "title": "Page the on-call person about a service that is not answering",
+      "appliesTo": ["SERVICE_DOWN"],
+      "steps": [
+        {"op": "note", "params": {"text": "A service is not answering its health check; paging on-call."}},
+        {"op": "escalate", "params": {"to": "oncall"}}
+      ]
+    },
+    {
+      "id": "RB-RESTART-CELLROUTER",
+      "title": "Restart the cell router (stateless) and check it answers",
+      "appliesTo": ["SERVICE_DOWN"],
+      "subjects": ["cellrouter"],
+      "approvals": 2,
+      "steps": [
+        {"op": "note", "params": {"text": "Restarting the cell router."}},
+        {"op": "restart_workload", "params": {"workload": "cellrouter"}},
+        {"op": "verify_signal"}
+      ]
+    },
+    {
+      "id": "RB-RESTART-SWITCH-1",
+      "title": "Restart the cell 1 switch (a rolling restart; its state is in Postgres) and check it answers",
+      "appliesTo": ["SERVICE_DOWN"],
+      "subjects": ["switch-1"],
+      "approvals": 2,
+      "steps": [
+        {"op": "note", "params": {"text": "Restarting the cell 1 switch."}},
+        {"op": "restart_workload", "params": {"workload": "switch-1"}},
+        {"op": "verify_signal"}
+      ]
+    },
+    {
+      "id": "RB-RESTART-SWITCH-2",
+      "title": "Restart the cell 2 switch (a rolling restart; its state is in Postgres) and check it answers",
+      "appliesTo": ["SERVICE_DOWN"],
+      "subjects": ["switch-2"],
+      "approvals": 2,
+      "steps": [
+        {"op": "note", "params": {"text": "Restarting the cell 2 switch."}},
+        {"op": "restart_workload", "params": {"workload": "switch-2"}},
+        {"op": "verify_signal"}
+      ]
+    }
+  ]
+}

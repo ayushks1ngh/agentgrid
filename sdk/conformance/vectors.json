@@ -1,0 +1,230 @@
+{
+ "about": "Shared cases every Agentgrid server SDK must pass (ADR-061). Amounts, request shapes and webhook checks. Bodies list only the fields that are set.",
+ "rupees": {
+  "ok": [
+   [
+    "499",
+    "499.00"
+   ],
+   [
+    499,
+    "499.00"
+   ],
+   [
+    "499.5",
+    "499.50"
+   ],
+   [
+    "0.07",
+    "0.07"
+   ],
+   [
+    "10.10",
+    "10.10"
+   ]
+  ],
+  "bad": [
+   "1.234",
+   "-5",
+   "abc",
+   "",
+   "1e3",
+   "1,000"
+  ]
+ },
+ "requests": [
+  {
+   "call": "createOrder",
+   "args": {
+    "orderId": "A1",
+    "amount": "499",
+    "note": "T-shirt"
+   },
+   "method": "POST",
+   "path": "/gw/v1/orders",
+   "body": {
+    "orderId": "A1",
+    "amount": "499.00",
+    "note": "T-shirt"
+   }
+  },
+  {
+   "call": "getOrder",
+   "args": {
+    "id": "order_1"
+   },
+   "method": "GET",
+   "path": "/gw/v1/orders/order_1"
+  },
+  {
+   "call": "listOrders",
+   "args": {
+    "status": "PAID",
+    "limit": 5
+   },
+   "method": "GET",
+   "path": "/gw/v1/orders?status=PAID&limit=5"
+  },
+  {
+   "call": "cancelOrder",
+   "args": {
+    "id": "order_1"
+   },
+   "method": "POST",
+   "path": "/gw/v1/orders/order_1/cancel",
+   "body": {}
+  },
+  {
+   "call": "refund",
+   "args": {
+    "id": "order_1",
+    "refundId": "rf-1",
+    "amount": "100",
+    "pin": "1234"
+   },
+   "method": "POST",
+   "path": "/gw/v1/orders/order_1/refunds",
+   "body": {
+    "refundId": "rf-1",
+    "amount": "100.00",
+    "pin": "1234"
+   }
+  },
+  {
+   "call": "createLink",
+   "args": {
+    "linkId": "INV-1",
+    "amount": "250"
+   },
+   "method": "POST",
+   "path": "/gw/v1/links",
+   "body": {
+    "linkId": "INV-1",
+    "amount": "250.00"
+   }
+  },
+  {
+   "call": "cancelLink",
+   "args": {
+    "id": "link_1"
+   },
+   "method": "POST",
+   "path": "/gw/v1/links/link_1/cancel",
+   "body": {}
+  },
+  {
+   "call": "resendWebhook",
+   "args": {
+    "orderId": "order_1",
+    "deliveryId": "d 1"
+   },
+   "method": "POST",
+   "path": "/gw/v1/orders/order_1/webhooks/d%201/resend",
+   "body": {}
+  },
+  {
+   "call": "rotateKey",
+   "args": {
+    "graceHours": 24
+   },
+   "method": "POST",
+   "path": "/gw/v1/keys/rotate",
+   "body": {
+    "graceHours": 24
+   }
+  }
+ ],
+ "webhooks": {
+  "secret": "whsec_conformance",
+  "cases": [
+   {
+    "name": "valid",
+    "body": "{\"event\":\"order.paid\",\"id\":\"order_1\",\"orderId\":\"A1\",\"amount\":\"499.00\",\"deliveryId\":\"d1\"}",
+    "timestamp": "1793000000",
+    "signature": "49e1c33b746c43fb1745fa254e507ed34b3b04e67295828c1b732d22d97111af",
+    "now": 1793000010,
+    "ok": true
+   },
+   {
+    "name": "tampered body",
+    "body": "{\"event\":\"order.paid\",\"id\":\"order_1\",\"orderId\":\"A1\",\"amount\":\"1.00\",\"deliveryId\":\"d1\"}",
+    "timestamp": "1793000000",
+    "signature": "49e1c33b746c43fb1745fa254e507ed34b3b04e67295828c1b732d22d97111af",
+    "now": 1793000010,
+    "error": "BAD_SIGNATURE"
+   },
+   {
+    "name": "other timestamp",
+    "body": "{\"event\":\"order.paid\",\"id\":\"order_1\",\"orderId\":\"A1\",\"amount\":\"499.00\",\"deliveryId\":\"d1\"}",
+    "timestamp": "1793000001",
+    "signature": "49e1c33b746c43fb1745fa254e507ed34b3b04e67295828c1b732d22d97111af",
+    "now": 1793000010,
+    "error": "BAD_SIGNATURE"
+   },
+   {
+    "name": "stale",
+    "body": "{\"event\":\"order.paid\",\"id\":\"order_1\",\"orderId\":\"A1\",\"amount\":\"499.00\",\"deliveryId\":\"d1\"}",
+    "timestamp": "1793000000",
+    "signature": "49e1c33b746c43fb1745fa254e507ed34b3b04e67295828c1b732d22d97111af",
+    "now": 1793000301,
+    "error": "STALE"
+   },
+   {
+    "name": "from the future",
+    "body": "{\"event\":\"order.paid\",\"id\":\"order_1\",\"orderId\":\"A1\",\"amount\":\"499.00\",\"deliveryId\":\"d1\"}",
+    "timestamp": "1793000000",
+    "signature": "49e1c33b746c43fb1745fa254e507ed34b3b04e67295828c1b732d22d97111af",
+    "now": 1792999699,
+    "error": "STALE"
+   },
+   {
+    "name": "missing signature",
+    "body": "{\"event\":\"order.paid\",\"id\":\"order_1\",\"orderId\":\"A1\",\"amount\":\"499.00\",\"deliveryId\":\"d1\"}",
+    "timestamp": "1793000000",
+    "signature": "",
+    "now": 1793000000,
+    "error": "BAD_SIGNATURE"
+   },
+   {
+    "name": "not hex",
+    "body": "{\"event\":\"order.paid\",\"id\":\"order_1\",\"orderId\":\"A1\",\"amount\":\"499.00\",\"deliveryId\":\"d1\"}",
+    "timestamp": "1793000000",
+    "signature": "zz",
+    "now": 1793000000,
+    "error": "BAD_SIGNATURE"
+   }
+  ]
+ },
+ "agent": {
+  "about": "ADR-087 to ADR-099: what every SDK's agent helpers must agree on. Keys are Ed25519 seeds and public keys in base64url; the signature over signingString is deterministic.",
+  "signing": {
+   "method": "POST",
+   "path": "/agent/v1/pay",
+   "timestamp": 1700000000,
+   "nonce": "nonce-0123456789abcdef",
+   "body": "{\"a\":1}",
+   "string": "agentgrid-v1\nPOST\n/agent/v1/pay\n1700000000\nnonce-0123456789abcdef\n015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862",
+   "seed": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+   "publicKey": "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
+   "signature": "2RlOxSVbrtfqJl5WOgTCW8lOFo7gbeKNHR7jQ8RCqNrfw1FO9yD0G8MSZZxYb5VegeNoBkSEtSAC-sD7gL0sCg"
+  },
+  "pspRecordKey": "2inpWwLgD_oVZFd1-x0roiKhlDOV7qBrlOLAV7e-adA",
+  "receipt": {
+   "ok": {
+    "record": "eyJ0eXBlIjoieDQwMi1yZWNlaXB0IiwidHhuSWQiOiJUMSIsImFnZW50IjoiYWd0XzEiLCJwYXlUbyI6ImFwaUBiYW5rIiwiYW1vdW50Ijo1MCwicmVzb3VyY2UiOiJodHRwczovL2FwaS5leGFtcGxlL3YxL3NlYXJjaCIsIm5vbmNlIjoiYXBpLW5vbmNlLTAwMDEiLCJwYWlkQXQiOiIyMDI2LTExLTE3VDAwOjAwOjAwWiJ9",
+    "signature": "Ms5e0M9gYM4deEtAH5Dlnc0i3eho_orhwYrvQthmXcldHIHwImLzJ_HmD7e1jt85qcPT1Hgp1YCaAjqWdF7JCg"
+   },
+   "tampered": {
+    "record": "eyJ0eXBlIjoieDQwMi1yZWNlaXB0IiwidHhuSWQiOiJUMSIsImFnZW50IjoiYWd0XzEiLCJwYXlUbyI6ImFwaUBiYW5rIiwiYW1vdW50Ijo1MDAwLCJyZXNvdXJjZSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUvdjEvc2VhcmNoIiwibm9uY2UiOiJhcGktbm9uY2UtMDAwMSIsInBhaWRBdCI6IjIwMjYtMTEtMTdUMDA6MDA6MDBaIn0",
+    "signature": "Ms5e0M9gYM4deEtAH5Dlnc0i3eho_orhwYrvQthmXcldHIHwImLzJ_HmD7e1jt85qcPT1Hgp1YCaAjqWdF7JCg"
+   },
+   "amount": 50,
+   "nonce": "api-nonce-0001"
+  },
+  "jwt": {
+   "ok": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6InBzcC1yZWNvcmRzIn0.eyJpc3MiOiJhZ2VudGdyaWQiLCJzdWIiOiJzaG9wLTEiLCJjYXJ0X2hhc2giOiJhYmMiLCJleHAiOjQxMDI0NDQ4MDB9.SzsxBfwclT4KAM8kXgtCGHU06JN-FLrOyzMtrf7qfN9Y2oWqiu94Q6GGFbOsHdiGGZ0a_bNNFdGf7-cZ8m2SAg",
+   "sub": "shop-1",
+   "tampered": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6InBzcC1yZWNvcmRzIn0.eyJpc3MiOiJhZ2VudGdyaWQiLCJzdWIiOiJzaG9wLTEiLCJjYXJ0X2hhc2giOiJhYmMiLCJleHAiOjQxMDI0NDQ4MDB9.SzsxBfwclT4KAM8kXgtCGHU06JN-FLrOyzMtrf7qfN9Y2oWqiu94Q6GGFbOsHdiGGZ0a_bNNFdGf7-cZ8mAAAA"
+  }
+ }
+}

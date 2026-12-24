@@ -1,0 +1,74 @@
+# The agent tool server (ADR-021). It is not on any payment path (ADR-007): it
+# reads the back office's console and can only submit proposals, which people
+# approve. Without ANTHROPIC_API_KEY it serves tools over MCP and nothing else;
+# with one it also answers /ask and, if AGENT_TRIAGE_INTERVAL is set, runs the
+# triage workers.
+#
+# Switch every agent off at once by creating the ConfigMap `agent-kill` with any
+# key `stop` (kubectl -n openupi create configmap agent-kill --from-literal=stop=1);
+# delete it to switch them back on. Kubernetes takes up to about a minute to show
+# the file inside the pod; the per-agent and global switches in the policy file
+# act immediately.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentd
+  labels: { app.kubernetes.io/name: agentd, app.kubernetes.io/part-of: openupi-app, openupi/role: agent }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: agentd }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: agentd, app.kubernetes.io/part-of: openupi-app, openupi/role: agent }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: agentd
+          image: openupi/agentd:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: 8095 }]
+          env:
+            - { name: AGENT_ADDR, value: ":8095" }
+            - { name: AGENT_POLICY_PATH, value: "/config/agent-policy.json" }
+            - { name: AGENT_KILL_FILE, value: "/kill/stop" }
+            - { name: CONSOLE_URL, value: "http://backoffice:8090" }
+            - { name: ADMIN_READ_TOKEN, valueFrom: { secretKeyRef: { name: agent-console-tokens, key: read } } }
+            - { name: ADMIN_PROPOSE_TOKEN, valueFrom: { secretKeyRef: { name: agent-console-tokens, key: propose } } }
+            # The agents' own credentials (their hashes are in the policy file). Only
+            # used when a model key is present and AGENT_TRIAGE_INTERVAL is set.
+            - { name: AGENT_TRIAGE_TOKEN, valueFrom: { secretKeyRef: { name: agent-credentials, key: triage, optional: true } } }
+            - { name: AGENT_SRE_TOKEN, valueFrom: { secretKeyRef: { name: agent-credentials, key: sre, optional: true } } }
+            - { name: AGENT_ONBOARD_TOKEN, valueFrom: { secretKeyRef: { name: agent-credentials, key: onboarder, optional: true } } }
+            - { name: ANTHROPIC_API_KEY, valueFrom: { secretKeyRef: { name: anthropic, key: api-key, optional: true } } }
+            - { name: AGENT_TRIAGE_INTERVAL, value: "" }
+          startupProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 3, failureThreshold: 20 }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5, failureThreshold: 6 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10, failureThreshold: 6, initialDelaySeconds: 10 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 192Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: policy, mountPath: /config, readOnly: true }
+            - { name: kill, mountPath: /kill, readOnly: true }
+      volumes:
+        - { name: policy, configMap: { name: agent-policy } }
+        - { name: kill, configMap: { name: agent-kill, optional: true } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentd
+  labels: { app.kubernetes.io/name: agentd }
+spec:
+  selector: { app.kubernetes.io/name: agentd }
+  ports: [{ name: http, port: 8095, targetPort: http }]

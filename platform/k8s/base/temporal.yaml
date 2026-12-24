@@ -1,0 +1,48 @@
+# Development only: a single Temporal node with a file database, standing in for
+# a Temporal cluster or Temporal Cloud (ADR-020, ADR-006). Durable across
+# restarts, not highly available, no mTLS. Production points TEMPORAL_ADDRESS at
+# a real cluster and runs nothing from this file.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: temporal
+  labels: { app.kubernetes.io/name: temporal, app.kubernetes.io/part-of: openupi-datastore, openupi/role: workflow }
+spec:
+  serviceName: temporal
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: temporal }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: temporal, app.kubernetes.io/part-of: openupi-datastore, openupi/role: workflow }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: temporal
+          image: temporalio/temporal:1.9.1
+          args: ["server", "start-dev", "--ip", "0.0.0.0", "--headless", "--db-filename", "/home/temporal/temporal.db"]
+          ports: [{ name: grpc, containerPort: 7233 }]
+          startupProbe: { tcpSocket: { port: grpc }, periodSeconds: 3, failureThreshold: 60 }
+          readinessProbe: { tcpSocket: { port: grpc }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: grpc }, periodSeconds: 10, failureThreshold: 6 }
+          resources:
+            requests: { cpu: 200m, memory: 384Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          volumeMounts:
+            - { name: data, mountPath: /home/temporal }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal
+  labels: { app.kubernetes.io/name: temporal }
+spec:
+  clusterIP: None
+  selector: { app.kubernetes.io/name: temporal }
+  ports: [{ name: grpc, port: 7233, targetPort: grpc }]

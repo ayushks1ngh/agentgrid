@@ -1,0 +1,77 @@
+{
+  "agents": [
+    {
+      "id": "txn-explainer",
+      "tokenSha256": "461ebf6d4b05429948791eef4c4b12032c438a092bee97eeca46ec0bb29806a2",
+      "level": 1,
+      "tools": [
+        "get_transaction",
+        "list_transactions",
+        "explain_transaction",
+        "get_transaction_timeline",
+        "list_exceptions",
+        "list_disputes",
+        "get_dispute",
+        "ask"
+      ]
+    },
+    {
+      "id": "triage-1",
+      "tokenSha256": "96dc1703c9baf33a15f2292523d322a59e188d8fd676363beab81a08fad0ab54",
+      "level": 2,
+      "tools": [
+        "get_dispute",
+        "get_transaction",
+        "get_transaction_timeline",
+        "list_exceptions",
+        "list_disputes",
+        "list_proposals",
+        "propose_dispute_decision",
+        "propose_exception_advice"
+      ],
+      "profile": "triage"
+    },
+    {
+      "id": "sre-1",
+      "tokenSha256": "47fc0fc950181eb6c8422148862c925a0eef3789648d71cb7f7a096ed1ef6ea0",
+      "level": 2,
+      "tools": [
+        "list_incidents",
+        "get_incident",
+        "list_runbooks",
+        "list_proposals",
+        "get_transaction",
+        "get_transaction_timeline",
+        "list_exceptions",
+        "propose_runbook"
+      ],
+      "profile": "sre"
+    },
+    {
+      "id": "onboarder-1",
+      "tokenSha256": "0abd8e8f5ee87c39fc7a6860302dc26f6eade89ebcd1d12c2ae23a516f1bcc05",
+      "level": 2,
+      "tools": [
+        "list_onboarding_requests",
+        "get_onboarding_request",
+        "get_adapter_spec_guide",
+        "submit_adapter_spec"
+      ],
+      "profile": "onboarding"
+    },
+    {
+      "id": "risk-author-1",
+      "tokenSha256": "e56844b2a2374e0070a3854df54bf93951ef200db8377214b5aa4cb8d4e73015",
+      "level": 2,
+      "profile": "risk-author",
+      "tools": [
+        "get_risk_rules",
+        "get_replay_stats",
+        "backtest_risk_rules",
+        "propose_risk_rules",
+        "list_proposals",
+        "ask"
+      ]
+    }
+  ]
+}

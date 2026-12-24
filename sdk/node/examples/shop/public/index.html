@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Example shop</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  body { max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  .p { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid #8884; border-radius: 12px; padding: 14px 16px; margin: 10px 0; }
+  button { font: inherit; padding: 10px 18px; border-radius: 10px; border: 0; background: #4f46e5; color: #fff; cursor: pointer; }
+  #st { margin-top: 20px; min-height: 2em; }
+</style></head><body>
+<h1>Example shop</h1>
+<p>Pay with the Agentgrid gateway. This page only starts a payment; it learns the result from the server.</p>
+<div id="items"></div>
+<div id="st" role="status" aria-live="polite"></div>
+<script>
+const $ = id => document.getElementById(id), st = $('st');
+(async () => {
+  const items = await (await fetch('/api/products')).json();
+  for (const [sku, p] of Object.entries(items)) {
+    const row = document.createElement('div'); row.className = 'p';
+    const t = document.createElement('span'); t.textContent = `${p.name} — ₹${p.price}`;
+    const b = document.createElement('button'); b.textContent = 'Buy'; b.onclick = () => buy(sku);
+    row.append(t, b); $('items').append(row);
+  }
+  const id = sessionStorage.getItem('order');
+  if (id && new URLSearchParams(location.search).has('back')) watch(id);
+})();
+async function buy(sku) {
+  st.textContent = 'Creating your order…';
+  const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ sku }) }), d = await r.json();
+  if (!r.ok) { st.textContent = d.error; return; }
+  sessionStorage.setItem('order', d.id);
+  location.href = d.checkoutUrl; // the hosted checkout page; it sends the customer back here when done
+}
+async function watch(id) {
+  for (let i = 0; i < 60; i++) {
+    const o = await (await fetch('/api/orders/' + encodeURIComponent(id))).json();
+    st.textContent = o.status === 'PAID' ? (o.fulfilled ? 'Paid. Your order is confirmed.' : 'Paid. Confirming your order…') : `Order ${o.status.toLowerCase()}: ${o.message}`;
+    if (['FAILED', 'EXPIRED', 'REVERSED', 'CANCELLED'].includes(o.status) || (o.status === 'PAID' && o.fulfilled)) return;
+    await new Promise(r => setTimeout(r, 2000));
+  }
+}
+</script></body></html>

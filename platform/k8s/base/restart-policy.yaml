@@ -1,0 +1,43 @@
+# The back office may restart exactly three Deployments (rbac.yaml). RBAC cannot say "annotations only",
+# and `patch` on a Deployment also allows changing its image or environment, so a compromised back office
+# could run anything in a switch. This policy closes that: an update made by the back office's service
+# account is refused unless it leaves the Deployment's replicas, selector, strategy and whole pod spec and
+# labels exactly as they were. `kubectl rollout restart` changes only a pod-template annotation, so it passes.
+# Needs Kubernetes 1.30 or later (ValidatingAdmissionPolicy is stable there). The policy and its binding are
+# cluster-scoped; `make k8s-down` removes them.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: openupi-restart-annotations-only
+  labels: { app.kubernetes.io/part-of: openupi }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["deployments"]
+  matchConditions:
+    - name: made-by-the-back-office
+      expression: "request.userInfo.username == 'system:serviceaccount:openupi:backoffice'"
+  validations:
+    - expression: >-
+        object.spec.replicas == oldObject.spec.replicas &&
+        object.spec.selector == oldObject.spec.selector &&
+        object.spec.strategy == oldObject.spec.strategy &&
+        object.spec.template.spec == oldObject.spec.template.spec &&
+        (has(object.spec.template.metadata.labels) ? object.spec.template.metadata.labels : {}) ==
+        (has(oldObject.spec.template.metadata.labels) ? oldObject.spec.template.metadata.labels : {})
+      message: "the back office may change only a Deployment's pod template annotations (a rolling restart), nothing else"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: openupi-restart-annotations-only
+  labels: { app.kubernetes.io/part-of: openupi }
+spec:
+  policyName: openupi-restart-annotations-only
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: openupi } }

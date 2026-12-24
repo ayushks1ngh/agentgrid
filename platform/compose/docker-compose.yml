@@ -1,0 +1,223 @@
+# Local network: one switch (cell 1) and two sample banks.
+# Run from the repo root:  docker compose -f platform/compose/docker-compose.yml up --build
+# Then:  go run ./psp/cmd/pay -from alice@alpha -to bob@beta -amount 250
+# If port 8080 is taken, set SWITCH_PORT=18090 and pass -switch http://localhost:18090.
+#
+# To try a failure, set BANK_B_PROFILE=lossy (reply lost after credit),
+# slow, or rejecting, and restart.
+name: openupi
+
+x-build: &build
+  context: ../..
+  dockerfile: platform/Dockerfile
+
+services:
+  switch:
+    build: { <<: *build, args: { MODULE: switch, CMD: switchd } }
+    environment:
+      SWITCH_ADDR: ":8080"
+      SWITCH_CELL: "1"
+      SWITCH_LEG_TIMEOUT: "2s"
+      # Empty uses the built-in limits (ADR-107).
+      SWITCH_MAX_IN_FLIGHT: "${SWITCH_MAX_IN_FLIGHT:-}"
+      SWITCH_MAX_IN_FLIGHT_PER_BANK: "${SWITCH_MAX_IN_FLIGHT_PER_BANK:-}"
+      METRICS_ADDR: ":9464" # inside this network only: the port is not published
+      # SWITCH_RISK_RULES= (empty) turns the rules off, for tests that send many payments from one payer.
+      RISK_RULES_PATH: "${SWITCH_RISK_RULES-/config/risk-rules.json}"
+      RISK_RULES_RELOAD: "1s"
+      SWITCH_PSPS: "alpha=psp-alpha,beta=psp-alpha"
+      SWITCH_PSP_URLS: "psp-alpha=http://psp-alpha:9000"
+      # local keeps recovery loops in the process; temporal needs `make demo-temporal` (ADR-020).
+      WORKFLOW_ENGINE: "${WORKFLOW_ENGINE:-local}"
+      TEMPORAL_ADDRESS: "temporal:7233"
+      RECOVERY_GIVE_UP_AFTER: "${RECOVERY_GIVE_UP_AFTER:-15m}"
+      SWITCH_BANKS: "bank-a=http://bank-a:8081,bank-b=http://bank-b:8081"
+      SWITCH_VPAS: "alice@alpha=bank-a:acct-alice:Alice,bob@beta=bank-b:acct-bob:Bob,sunrise-power@beta=bank-b:acct-biller-electricity:Demo Electricity,metro-electric@beta=bank-b:acct-biller-electricity:Demo Electricity,greenfield-energy@beta=bank-b:acct-biller-electricity:Demo Electricity,cityflame-gas@beta=bank-b:acct-biller-gas:Demo Gas,hearth-piped-gas@beta=bank-b:acct-biller-gas:Demo Gas,bluegrid-gas@beta=bank-b:acct-biller-gas:Demo Gas,riverside-water@beta=bank-b:acct-biller-water:Demo Water,metro-water@beta=bank-b:acct-biller-water:Demo Water,clearwell-water@beta=bank-b:acct-biller-water:Demo Water,fibernet-home@beta=bank-b:acct-biller-broadband:Demo Broadband,skylink-broadband@beta=bank-b:acct-biller-broadband:Demo Broadband,lightspeed-isp@beta=bank-b:acct-biller-broadband:Demo Broadband,zing-mobile@beta=bank-b:acct-biller-mobile:Demo Mobile prepaid,orbit-telecom@beta=bank-b:acct-biller-mobile:Demo Mobile prepaid,nova-wireless@beta=bank-b:acct-biller-mobile:Demo Mobile prepaid,dishview-dth@beta=bank-b:acct-biller-dth:Demo DTH,skycast-dth@beta=bank-b:acct-biller-dth:Demo DTH,tatva-play@beta=bank-b:acct-biller-dth:Demo DTH,alpha-card@beta=bank-b:acct-biller-creditcard:Demo Credit card,summit-card@beta=bank-b:acct-biller-creditcard:Demo Credit card,harbor-card@beta=bank-b:acct-biller-creditcard:Demo Credit card,tollpass-fastag@beta=bank-b:acct-biller-fastag:Demo FASTag,highway-fastag@beta=bank-b:acct-biller-fastag:Demo FASTag,expressway-fastag@beta=bank-b:acct-biller-fastag:Demo FASTag"
+      POSTGRES_URL: "${DATABASE_URL:-postgres://postgres:dev-only@postgres:5432/openupi}"
+      KAFKA_BROKERS: "redpanda:9092"
+      AUDIT_PATH: "/data/audit.log"
+    volumes: ["switch-audit:/data", "../config:/config:ro"]
+    ports: ["127.0.0.1:${SWITCH_PORT:-8080}:8080"]
+    depends_on:
+      bank-a: { condition: service_started }
+      bank-b: { condition: service_started }
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: dev-only, POSTGRES_DB: openupi }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d openupi"], interval: 2s, retries: 30 }
+
+  # Redpanda speaks the Kafka protocol; the adapter does not care which broker it is.
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command: >
+      redpanda start --overprovisioned --smp 1 --memory 512M --reserve-memory 0M --node-id 0 --check=false
+      --kafka-addr PLAINTEXT://0.0.0.0:9092 --advertise-kafka-addr PLAINTEXT://redpanda:9092
+    healthcheck: { test: ["CMD-SHELL", "rpk cluster info -X brokers=localhost:9092"], interval: 2s, retries: 30 }
+
+  # Admin console at http://localhost:${BACKOFFICE_PORT:-8090}; the token is ADMIN_TOKEN.
+  backoffice:
+    build: { <<: *build, args: { MODULE: backoffice, CMD: backofficed } }
+    environment:
+      BACKOFFICE_ADDR: ":8090"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-dev-admin-token}"
+      ADMIN_READ_TOKEN: "${ADMIN_READ_TOKEN:-dev-read-token}"
+      ADMIN_PROPOSE_TOKEN: "${ADMIN_PROPOSE_TOKEN:-dev-propose-token}"
+      # Incidents and runbooks (ADR-027). Restarting is not configured in Compose,
+      # so a restart runbook fails with a clear message; on Kubernetes set
+      # RESTART_KUBECTL_NAMESPACE where kubectl is available.
+      MONITOR_INTERVAL: "${MONITOR_INTERVAL:-15s}"
+      RUNBOOKS_PATH: "/config/runbooks.json"
+      # Bank onboarding (ADR-028): approved packages are written here, nothing is registered live.
+      # Autonomy control (ADR-030): off unless an interval is set. Even then nothing is
+      # autonomous until a capability has earned it and two people promote it.
+      AUTONOMY_INTERVAL: "${AUTONOMY_INTERVAL:-}"
+      AUTONOMY_HALT_FILE: "/kill/stop"
+      ONBOARD_OUT_DIR: "/data/onboarding"
+      ONBOARD_SANDBOX_HOSTS: "foreign-bank"
+      ONBOARD_SANDBOX_FOREIGN: "foreign-bank-dev-key"
+      HEALTH_URLS: "bank-a=http://bank-a:8081/healthz,bank-b=http://bank-b:8081/healthz,switch=http://switch:8080/healthz"
+      KAFKA_BROKERS: "redpanda:9092"
+      POSTGRES_URL: "${DATABASE_URL:-postgres://postgres:dev-only@postgres:5432/openupi}"
+      BANK_URLS: "bank-a=http://bank-a:8081,bank-b=http://bank-b:8081"
+      PSP_URLS: "psp-alpha=http://psp-alpha:9000"
+      GATEWAY_OPS_TOKEN: "dev-gateway-ops-token"
+      SETTLEMENT_DIR: "/data/settlement"
+      RISK_RULES_PATH: "/config/risk-rules.json"
+      WORKFLOW_ENGINE: "${WORKFLOW_ENGINE:-local}"
+      TEMPORAL_ADDRESS: "temporal:7233"
+      DISPUTE_INVESTIGATE_WITHIN: "${DISPUTE_INVESTIGATE_WITHIN:-48h}"
+      DISPUTE_REFUND_WITHIN: "${DISPUTE_REFUND_WITHIN:-120h}"
+    volumes: ["backoffice-data:/data", "../config:/config:ro", "./agent-kill:/kill:ro"]
+    ports: ["127.0.0.1:${BACKOFFICE_PORT:-8090}:8090"]
+    depends_on:
+      redpanda: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
+  # Agent tools over MCP at http://localhost:${AGENT_PORT:-8095}/mcp (ADR-021). Opt in with --profile agent.
+  # Dev credential: "dev-agent-token" (its hash is in platform/config/agent-policy.dev.json). Create
+  # platform/compose/agent-kill/stop to switch every agent off; delete it to switch them back on.
+  agentd:
+    profiles: ["agent"]
+    build: { <<: *build, args: { MODULE: agentd, CMD: agentd } }
+    environment:
+      AGENT_ADDR: ":8095"
+      AGENT_POLICY_PATH: "/config/agent-policy.dev.json"
+      AGENT_KILL_FILE: "/kill/stop"
+      CONSOLE_URL: "http://backoffice:8090"
+      ADMIN_READ_TOKEN: "${ADMIN_READ_TOKEN:-dev-read-token}"
+      ADMIN_PROPOSE_TOKEN: "${ADMIN_PROPOSE_TOKEN:-dev-propose-token}"
+      # POST /ask needs a key; without one it answers 501.
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      ANTHROPIC_MODEL: "${ANTHROPIC_MODEL:-claude-opus-5-5}"
+      ANTHROPIC_EFFORT: "${ANTHROPIC_EFFORT:-medium}"
+      # Triage (A2) is off unless an interval is set and a key is present; it only
+      # ever proposes, and a person approves in the console (ADR-026).
+      AGENT_TRIAGE_INTERVAL: "${AGENT_TRIAGE_INTERVAL:-}"
+      AGENT_TRIAGE_TOKEN: "${AGENT_TRIAGE_TOKEN:-dev-triage-token}"
+      AGENT_SRE_TOKEN: "${AGENT_SRE_TOKEN:-dev-sre-token}"
+      AGENT_ONBOARD_TOKEN: "${AGENT_ONBOARD_TOKEN:-dev-onboarder-token}"
+    volumes: ["../config:/config:ro", "./agent-kill:/kill:ro"]
+    ports: ["127.0.0.1:${AGENT_PORT:-8095}:8095"]
+    depends_on: [backoffice]
+
+  # A stand-in for a real bank's own API, for trying out bank onboarding: a request
+  # for `foreign-bank` with the sandbox credential ONBOARD_SANDBOX_FOREIGN.
+  foreign-bank:
+    profiles: ["onboarding"]
+    build: { <<: *build, args: { MODULE: bank, CMD: foreignbankd } }
+    environment: { FOREIGN_ADDR: ":8181" }
+
+  # Payer web app at http://localhost:${PSP_PORT:-9000}. Demo PIN: 1234.
+  psp-alpha:
+    build: { <<: *build, args: { MODULE: psp, CMD: pspd } }
+    environment:
+      PSP_ID: psp-alpha
+      PSP_ADDR: ":9000"
+      METRICS_ADDR: ":9464" # inside this network only: the port is not published
+      SWITCH_URL: "http://switch:8080"
+      PSP_USERS: "alice@alpha=Alice,bob@beta=Bob"
+      # The merchant gateway (ADR-032): one development shop whose API key is dev-shop-key, orders kept
+      # in the shared development Postgres. The notifier only logs the phone code; OTP is off by default.
+      MERCHANTS_FILE: "/config/merchants.dev.json"
+      GATEWAY_POSTGRES_URL: "${DATABASE_URL:-postgres://postgres:dev-only@postgres:5432/openupi}"
+      GATEWAY_PUBLIC_URL: "${GATEWAY_PUBLIC_URL:-http://localhost:${PSP_PORT:-9000}}"
+      SITE_URL: "${SITE_URL:-}"
+      # Production (deploy/aws): the passkey domain shared by every subdomain, and https-only cookies.
+      AUTH_RP_ID: "${AUTH_RP_ID:-}"
+      AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:-}"
+      GATEWAY_NOTIFIER: "${GATEWAY_NOTIFIER:-log}"
+      # The console reads the shops' summary with this token (development value).
+      GATEWAY_OPS_TOKEN: "dev-gateway-ops-token"
+      GATEWAY_OTP_REQUIRED: "${GATEWAY_OTP_REQUIRED:-false}"
+      # Sign-in accounts survive a restart in the gateway database when credentials/.env sets AUTH_KEY (ADR-044).
+      AUTH_KEY: "${AUTH_KEY:-}"
+      # Google sign-in (ADR-040) stays off unless credentials/.env sets GOOGLE_CLIENT_ID.
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      GOOGLE_REDIRECT_URL: "${GOOGLE_REDIRECT_URL:-http://localhost:${PSP_PORT:-9000}/auth/google/callback}"
+      # Email (ADR-045) stays off unless credentials/.env sets MAIL (log or smtp).
+      MAIL: "${MAIL:-none}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      MAIL_FROM: "${MAIL_FROM:-}"
+      # Assistants (ADR-034/036) use built-in rules unless credentials/.env sets ASSISTANT_MODEL=llm and an
+      # OpenAI-compatible endpoint. The model sees a customer's own payments: a data-sharing decision.
+      ASSISTANT_MODEL: "${ASSISTANT_MODEL:-rules}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_BASE_URL: "${LLM_BASE_URL:-}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      LLM_EXTRA_BODY: "${LLM_EXTRA_BODY:-}"
+      # A shop owner's WhatsApp through Twilio (ADR-081), on its own port, only when credentials/.env
+      # sets WHATSAPP_ADDR. Tunnel to 127.0.0.1:${WHATSAPP_PORT:-19100} only, never to the PSP port.
+      WHATSAPP_ADDR: "${WHATSAPP_ADDR:-}"
+      WHATSAPP_SHOPS: "${WHATSAPP_SHOPS:-}"
+      TWILIO_AUTH_TOKEN: "${TWILIO_AUTH_TOKEN:-}"
+      TWILIO_WEBHOOK_URL: "${TWILIO_WEBHOOK_URL:-}"
+      # GATEWAY_NOTIFIER=twilio sends checkout's phone codes by WhatsApp with these (ADR-081).
+      TWILIO_ACCOUNT_SID: "${TWILIO_ACCOUNT_SID:-}"
+      TWILIO_WHATSAPP_FROM: "${TWILIO_WHATSAPP_FROM:-}"
+    volumes: ["../config:/config:ro"]
+    ports: ["127.0.0.1:${PSP_PORT:-9000}:9000", "127.0.0.1:${WHATSAPP_PORT:-19100}:9100"]
+    depends_on:
+      switch: { condition: service_started }
+      postgres: { condition: service_healthy }
+
+  # Temporal development server, only with `--profile temporal` (make demo-temporal).
+  # A single node with a file database: durable across restarts, not highly
+  # available. Production runs a real Temporal cluster or Temporal Cloud (ADR-020).
+  # The UI is at http://localhost:${TEMPORAL_UI_PORT:-18233}. Nothing depends_on it:
+  # the services wait for it themselves on a cold start.
+  temporal:
+    profiles: ["temporal"]
+    image: temporalio/temporal:1.9.1
+    # The volume goes on the image's own home directory so it inherits that
+    # user's ownership; a fresh volume elsewhere is root-owned and unwritable.
+    command: server start-dev --ip 0.0.0.0 --db-filename /home/temporal/temporal.db
+    volumes: ["temporal-data:/home/temporal"]
+    ports: ["127.0.0.1:${TEMPORAL_UI_PORT:-18233}:8233", "127.0.0.1:${TEMPORAL_PORT:-17233}:7233"]
+
+  bank-a:
+    build: { <<: *build, args: { MODULE: bank, CMD: bankd } }
+    environment:
+      BANK_ID: bank-a
+      BANK_ADDR: ":8081"
+      BANK_ACCOUNTS: "acct-alice:Alice:100000"
+      BANK_PROFILE: "${BANK_A_PROFILE:-healthy}"
+
+  bank-b:
+    build: { <<: *build, args: { MODULE: bank, CMD: bankd } }
+    environment:
+      BANK_ID: bank-b
+      BANK_ADDR: ":8081"
+      BANK_ACCOUNTS: "acct-bob:Bob:5000,acct-biller-electricity:Demo Electricity:0,acct-biller-gas:Demo Gas:0,acct-biller-water:Demo Water:0,acct-biller-broadband:Demo Broadband:0,acct-biller-mobile:Demo Mobile prepaid:0,acct-biller-dth:Demo DTH:0,acct-biller-creditcard:Demo Credit card:0,acct-biller-fastag:Demo FASTag:0"
+      BANK_PROFILE: "${BANK_B_PROFILE:-healthy}"
+
+volumes:
+  switch-audit:
+  backoffice-data:
+  temporal-data:

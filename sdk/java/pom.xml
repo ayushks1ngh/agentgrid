@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!-- Maven Central namespace site.agentgrid, verified 2026-11-12. The Java package is site.agentgrid.sdk. -->
+  <groupId>site.agentgrid</groupId>
+  <artifactId>agentgrid-sdk</artifactId>
+  <version>0.2.0</version>
+  <packaging>jar</packaging>
+
+  <name>Agentgrid SDK</name>
+  <description>Server SDK for the Agentgrid merchant gateway: create orders, read them, refund, and verify signed webhooks. No dependencies.</description>
+  <url>https://github.com/ayushks1ngh/agentgrid-sdk</url>
+
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>ayushks1ngh</id>
+      <name>Ayush Kumar Singh</name>
+      <url>https://github.com/ayushks1ngh</url>
+    </developer>
+  </developers>
+
+  <!-- The SDKs' public source: a copy of sdk/ from the private Agentgrid repository. -->
+  <scm>
+    <url>https://github.com/ayushks1ngh/agentgrid-sdk</url>
+    <connection>scm:git:https://github.com/ayushks1ngh/agentgrid-sdk.git</connection>
+    <developerConnection>scm:git:https://github.com/ayushks1ngh/agentgrid-sdk.git</developerConnection>
+  </scm>
+
+  <properties>
+    <maven.compiler.release>11</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+</project>

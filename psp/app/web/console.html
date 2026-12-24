@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Console · Agentgrid</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/page.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.5 var(--font-body); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  a { color: var(--accent); }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 56px; padding: 8px 20px; background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { display: block; width: 28px; height: 28px; flex: none; }
+  header h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
+  header h1 .tier { margin-left: 6px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font: 500 11px/1.6 var(--font-mono); letter-spacing: .02em; vertical-align: 2px; }
+  h2 { margin: 0 0 16px; font-size: 18px; font-weight: 600; letter-spacing: -.025em; }
+  label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--muted); min-width: 0; }
+  input, select { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--color-border-emphasized); border-radius: 10px; padding: 8px 12px; min-width: 0; min-height: 40px; transition: border-color .15s, box-shadow .15s, background .15s; }
+  input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+  input:hover, select:hover { border-color: color-mix(in srgb, var(--ink) 24%, transparent); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--card); }
+  button { font: inherit; font-weight: 500; border-radius: 10px; border: 1px solid var(--color-border-emphasized); background: color-mix(in srgb, var(--ink) 2%, var(--card)); color: var(--ink); padding: 7px 14px; cursor: pointer; min-height: 36px; transition: background .15s, border-color .15s, transform .08s, box-shadow .15s; }
+  button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, var(--card)); border-color: color-mix(in srgb, var(--ink) 24%, transparent); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:focus-visible, summary:focus-visible, a:focus-visible, tr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* the landing's solid button: ink on the canvas, white in dark and near-black in light */
+  button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 500; padding: 9px 16px; min-height: 40px; box-shadow: var(--shadow-low); }
+  button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 88%, var(--bg)); border-color: transparent; }
+  button:disabled { opacity: .55; cursor: default; box-shadow: none; }
+  .err { color: var(--bad); }
+  .good { color: var(--ok); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  @media (pointer: coarse) { button, summary { min-height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  header nav { display: flex; gap: 2px; margin-left: 8px; overflow-x: auto; scrollbar-width: none; }
+  header nav::-webkit-scrollbar { display: none; }
+  nav button { border: 0; background: transparent; color: var(--muted); border-radius: 8px; padding: 6px 10px; min-height: 34px; font-size: 14px; font-weight: 500; white-space: nowrap; }
+  nav button:hover:not(:disabled) { background: var(--color-neutral); color: var(--ink); }
+  nav button[aria-selected=true] { background: var(--color-neutral); color: var(--ink); font-weight: 500; }
+  #who { margin-left: auto; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  main { position: relative; isolation: isolate; max-width: 1120px; margin: 0 auto; padding: 28px 32px 56px; display: grid; gap: 20px; }
+  section { background: color-mix(in srgb, var(--card) 94%, transparent); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow-low); min-width: 0; }
+  .msg { min-height: 1.4em; margin: 0; font-size: 14px; }
+  .msg:empty { min-height: 0; }
+  #msg { padding: 0; }
+  #msg:not(:empty) { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--raised); border: 1px solid var(--line); }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { --dot: var(--muted); background: linear-gradient(180deg, var(--raised), var(--card)); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat span { display: flex; align-items: center; gap: 8px; font: 500 11.5px/1.3 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .stat span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot) 16%, transparent); flex: none; }
+  .stat b { display: block; margin-top: 10px; font: 500 26px/1.1 var(--font-mono); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .stat.paid { --dot: var(--ok); } .stat.open { --dot: var(--wait); } .stat.fail { --dot: var(--bad); } .stat.all { --dot: var(--ink); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 14px; }
+  .row label { flex: 1 1 160px; }
+  .row > button { flex: 0 0 auto; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font: 500 11.5px/1.4 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; background: var(--raised); }
+  td { font-variant-numeric: tabular-nums; }
+  tr.click { cursor: pointer; } tr.click:hover { background: var(--color-neutral); }
+  td button { padding: 4px 12px; min-height: 32px; font-size: 13px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font: 500 11.5px/1.5 var(--font-mono); letter-spacing: .02em; background: var(--color-neutral); color: var(--muted); border: 1px solid var(--line); }
+  .PAID,.PROCESSED,.DELIVERED,.ACTIVE,.SUCCESS { background: var(--ok-bg); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 22%, transparent); }
+  .FAILED,.ABANDONED,.EXPIRED,.CANCELLED,.REVERSED { background: var(--bad-bg); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 22%, transparent); }
+  .PENDING,.PROCESSING,.CREATED { background: var(--wait-bg); color: var(--wait); border-color: color-mix(in srgb, var(--wait) 22%, transparent); }
+  tr:has(.PAID) td:first-child, tr:has(.DELIVERED) td:first-child, tr:has(.ACTIVE) td:first-child { box-shadow: inset 2px 0 0 var(--ok); }
+  tr:has(.FAILED) td:first-child, tr:has(.ABANDONED) td:first-child, tr:has(.EXPIRED) td:first-child, tr:has(.CANCELLED) td:first-child, tr:has(.REVERSED) td:first-child { box-shadow: inset 2px 0 0 var(--bad); }
+  tr:has(.PENDING) td:first-child, tr:has(.PROCESSING) td:first-child, tr:has(.CREATED) td:first-child { box-shadow: inset 2px 0 0 var(--wait); }
+  #o-detail { margin-top: 20px; padding-top: 4px; border-top: 1px dashed var(--line); }
+  #o-detail h2 { font-size: 17px; }
+  #o-detail table { margin-bottom: 12px; }
+  #o-detail form { margin-top: 12px; padding: 14px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); margin-bottom: 8px; }
+  #o-detail form.row { align-items: end; }
+  .secret { font-family: var(--font-mono); word-break: break-all; padding: 14px; border: 1px dashed var(--color-border-emphasized); border-radius: 10px; background: var(--raised); font-size: 13.5px; }
+  #k-new { margin-top: 16px; }
+  .approval { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 12px; margin-bottom: 10px; border: 1px solid var(--wait); border-radius: var(--radius-sm); background: var(--wait-bg); }
+  .approval > div { flex: 1 1 260px; min-width: 0; }
+  .approval input { max-width: 160px; }
+  #o-approvals:not(:empty) { margin-bottom: 18px; }
+  .getstarted { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); padding: 18px 20px; margin-bottom: 16px; }
+  .gs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .gs-head h2 { margin: 0 0 4px; font-size: 17px; }
+  .gs-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+  .gs-steps li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .gs-steps li .tk { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 12px; color: transparent; }
+  .gs-steps li.done .tk { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .gs-steps li.done b { color: var(--muted); text-decoration: line-through; }
+  .gs-steps li span.muted { display: block; font-size: 13px; }
+  .sandbox-badge { font: 500 11.5px/1.5 var(--font-mono); padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); white-space: nowrap; }
+  .modeswitch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .modeswitch input { width: 16px; height: 16px; min-height: 0; accent-color: var(--accent); }
+  body.testing .demo-strip { background: var(--wait-bg); color: var(--wait); }
+  body.testing header { box-shadow: inset 0 -3px 0 var(--wait); }
+  .qrcard { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  .qrcard img { background: #fff; padding: 10px; border-radius: 14px; border: 1px solid var(--line); image-rendering: pixelated; }
+  .qrcard > div { flex: 1 1 220px; min-width: 0; display: grid; gap: 6px; }
+  .qrcard .secret { font-size: 12.5px; }
+  .sub { margin-top: 22px; }
+  @media (max-width: 520px) {
+    main { padding: 12px 12px 36px; gap: 14px; }
+    section { padding: 16px; border-radius: 14px; }
+    input, select { font-size: 16px; }
+    header { padding: 10px 12px; }
+    header nav { order: 3; width: 100%; margin-left: 0; }
+    header { flex-wrap: wrap; gap: 8px; }
+    .brand { flex: 1 1 auto; min-width: 0; }
+    header h1 { font-size: 16px; white-space: nowrap; }
+    #out { padding: 6px 12px; min-height: 38px; }
+    .summary { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat { padding: 12px; }
+    .demo-strip { gap: 0 6px; padding: 6px 12px; }
+    .row label { flex-basis: 100%; }
+    .row > button { flex: 1 1 100%; }
+    .stat b { font-size: 19px; }
+  }
+
+  .theme-toggle { display: inline-grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 10px; font-size: 16px; line-height: 1; background: transparent; color: var(--muted); border: 1px solid var(--line); cursor: pointer; flex: none; }
+  .theme-toggle:hover { color: var(--ink); background: var(--color-neutral); }
+
+  .demo-strip { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 16px; font: 12px/1.5 var(--font-mono); color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); text-align: center; flex-wrap: wrap; }
+  .demo-strip b { font-weight: 500; color: var(--ink); }
+  .demo-strip b::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 3px var(--wait-bg); vertical-align: 1px; }
+
+  /* sidebar, command palette, quick filter and saved views (ADR-064) */
+  .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; }
+  .shell main { margin: 0 auto; width: 100%; }
+  .shell { transition: grid-template-columns .18s ease; }
+  body.side-mini .shell { grid-template-columns: 64px minmax(0, 1fr); }
+  .side { position: sticky; top: var(--hh, 60px); height: calc(100vh - var(--hh, 60px)); display: flex; flex-direction: column; overflow: hidden; padding: 0; background: var(--bg); border-right: 1px solid var(--line); }
+  .side-shop { display: flex; align-items: center; gap: 10px; margin: 12px 10px 4px; padding: 8px 10px; border-radius: 10px; min-width: 0; }
+  .side-avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font: 600 13px var(--font-body); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+  .side-who { display: grid; min-width: 0; line-height: 1.3; }
+  .side-who b { font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-who small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side nav { flex: 1; display: grid; align-content: start; gap: 1px; margin: 0; padding: 4px 10px 20px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+  .side .grp { font: 500 12.5px/1.3 var(--font-body); color: var(--muted); padding: 18px 10px 6px; white-space: nowrap; }
+  .side nav button { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-size: 14px; font-weight: 500; text-align: left; white-space: nowrap; }
+  .side nav button .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+  .side nav button .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .side nav button:hover { background: var(--color-neutral); }
+  .side nav button:hover .ic { color: var(--ink); }
+  .side nav button[aria-selected=true] { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+  .side nav button[aria-selected=true] .ic { color: var(--accent); }
+  .side nav button::after { content: attr(data-key); font: 11px var(--font-mono); opacity: 0; color: var(--muted); }
+  .side nav button:hover::after, .side nav button:focus-visible::after { opacity: .7; }
+  .side-foot { padding: 10px; border-top: 1px solid var(--line); }
+  .side-toggle { display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+  .side-toggle:hover { color: var(--ink); background: var(--color-neutral); }
+  .side-toggle .ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  body.side-mini .side-shop { justify-content: center; margin-inline: 8px; padding-inline: 0; }
+  body.side-mini .side-who, body.side-mini .side nav button .lbl, body.side-mini .side nav button::after { display: none; }
+  body.side-mini .side nav { padding-inline: 10px; scrollbar-width: none; }
+  body.side-mini .side nav::-webkit-scrollbar { display: none; }
+  body.side-mini .side .grp { font-size: 0; padding: 0; margin: 10px 6px; border-top: 1px solid var(--line); }
+  body.side-mini .side .grp:first-child { display: none; }
+  body.side-mini .side nav button { justify-content: center; padding: 0; gap: 0; }
+  body.side-mini .side-foot { display: grid; place-items: center; }
+  @media (max-width: 900px) {
+    .shell { display: block; }
+    .side { display: block; position: sticky; top: var(--hh, 60px); z-index: 9; height: auto; max-height: none; border-right: 0; overflow: visible; padding: 6px 12px; background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .side nav { display: flex; overflow-x: auto; scrollbar-width: none; padding: 0; }
+    .side-shop, .side-foot { display: none; }
+    body.side-mini .shell { display: block; }
+    body.side-mini .side nav button .lbl { display: inline; }
+    .side nav button .ic { display: none; }
+    .side nav::-webkit-scrollbar { display: none; }
+    .side .grp { display: none; }
+    .side nav button { width: auto; min-height: 34px; white-space: nowrap; border-radius: 999px; padding: 0 14px; }
+    .side nav button::after, .side nav button[aria-selected=true]::before { display: none; }
+    .side nav button[aria-selected=true] { color: var(--accent); background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+  }
+  .palbtn { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-weight: 400; background: var(--raised); border-color: var(--line); min-width: 260px; justify-content: space-between; }
+  kbd { font: 11px var(--font-mono); padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--card); color: var(--muted); }
+  @media (max-width: 700px) { .palbtn { min-width: 0; } .palbtn kbd { display: none; } }
+  dialog#pal { width: min(620px, calc(100vw - 24px)); margin: 12vh auto auto; padding: 0; border: 1px solid var(--color-border-emphasized); border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .5), 0 0 120px -40px var(--glow); }
+  dialog#pal::backdrop { background: rgba(8, 9, 11, .55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  #pal-q { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0; font-size: 16px; padding: 16px 18px; background: transparent; box-shadow: none; }
+  #pal-list { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow-y: auto; }
+  #pal-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+  #pal-list li[aria-selected=true] { background: var(--accent-soft); color: var(--accent); }
+  #pal-list li small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .pal-foot { padding: 8px 14px 12px; margin: 0; border-top: 1px solid var(--line); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .quickbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .quickbar input { flex: 1 1 220px; min-height: 40px; padding: 8px 12px; }
+  .quickbar button { min-height: 40px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; flex-basis: 100%; }
+  .chips:empty { display: none; }
+  .chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); font-size: 13px; overflow: hidden; }
+  .chip button { border: 0; border-radius: 0; background: transparent; min-height: 30px; padding: 4px 10px; font-size: 13px; }
+  .chip button + button { padding: 4px 8px; color: var(--muted); border-left: 1px solid var(--line); }
+  tr.nomatch { display: none; }
+  .digest { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 12px; background: var(--raised); }
+  .digest summary { cursor: pointer; font-weight: 500; }
+  .digest ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
+  .fu { border-top: 1px solid var(--line); padding: 10px 0; }
+  .fu p { margin: 4px 0; font-size: 14px; }
+  .fu .row { margin: 6px 0 0; }
+  .fu .btn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; font-size: 14px; }
+  .askbox { display: flex; gap: 8px; margin-bottom: 12px; }
+  .askbox input { flex: 1; min-height: 44px; background: var(--raised); border-color: var(--line); }
+  .askout { white-space: pre-wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); margin-bottom: 16px; font-size: 14px; }
+  .askout .muted { display: block; margin-top: 6px; }
+  #rules label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; flex: 0 1 auto; color: var(--ink); }
+  #rules label.check input, #ru-rows input[type=checkbox] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; accent-color: var(--accent); }
+  .brandgrid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .brandgrid { grid-template-columns: 1fr; } }
+  .pick { display: flex; gap: 8px; align-items: center; }
+  .pick input[type=color] { width: 48px; min-width: 48px; padding: 4px; }
+  .pick input:not([type=color]) { flex: 1; }
+  .preview { --pa: #067b3e; --pa2: #1a8446; --pr: 16px; --pink: #fff; border: 1px solid var(--line); border-radius: var(--pr); padding: 18px; background: var(--raised); text-align: center; position: sticky; top: calc(var(--hh, 60px) + 16px); }
+  .pv-top { display: flex; gap: 8px; align-items: center; justify-content: center; font-weight: 600; color: var(--muted); }
+  .pv-logo { display: grid; place-items: center; width: 26px; height: 26px; border-radius: calc(var(--pr) * .5); background: linear-gradient(135deg, var(--pa), var(--pa2)); color: var(--pink); font-size: 13px; overflow: hidden; }
+  .pv-logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .pv-amt { font-size: 30px; font-weight: 700; margin: 8px 0 12px; }
+  .pv-pay { width: 100%; border: 0; border-radius: calc(var(--pr) * .75); background: linear-gradient(135deg, var(--pa), var(--pa2)); color: var(--pink); font-weight: 600; min-height: 46px; pointer-events: none; }
+  .pv-note { margin: 12px 0 0; font-size: 13px; }
+  .pv-note:empty, .pv-support:empty { display: none; }
+  .pv-support { margin: 6px 0 0; }
+
+  /* First-sign-in questions, as a popup over the console (ADR-086) */
+  dialog#onb { width: min(660px, calc(100vw - 24px)); max-height: calc(100vh - 48px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 18px; color: var(--ink); overflow: auto;
+    background: radial-gradient(520px 300px at 0% 0%, var(--glow), transparent 70%), radial-gradient(420px 260px at 100% 0%, var(--glow-2), transparent 70%), var(--card);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .45); }
+  dialog#onb[open] { animation: onb-in .22s ease-out; }
+  @keyframes onb-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+  dialog#onb::backdrop { background: rgba(8, 9, 11, .62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  body.onb-open { overflow: hidden; }
+  #onb .onb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 22px 0; font-size: 13px; color: var(--muted); }
+  #onb .onb-head b { color: var(--ink); font-weight: 600; }
+  #onb .onb-progress { font: 12.5px/1 var(--font-mono); }
+  #onb .onb-body { padding: 18px 22px 24px; }
+  #onb .trail { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-bottom: 18px; }
+  #onb .trail:empty { display: none; }
+  #onb .trail button { font: inherit; font-size: 13.5px; color: var(--muted); background: var(--color-neutral); border: 0; border-radius: 10px; padding: 8px 12px; min-height: 0; max-width: 80%; text-align: right; }
+  #onb .trail button:hover { color: var(--ink); }
+  #onb .q { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px 14px; align-items: start; animation: onb-rise .26s ease-out; }
+  @keyframes onb-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  #onb .mark { width: 26px; height: 26px; margin-top: 0; }
+  #onb h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.015em; line-height: 1.35; }
+  #onb .sub { grid-column: 2; margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  #onb .box { grid-column: 2; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--bg) 55%, transparent); overflow: hidden; }
+  #onb ol.opts { list-style: none; margin: 0; padding: 6px; outline: none; }
+  #onb .opts li { display: grid; grid-template-columns: 16px 26px minmax(0, 1fr); align-items: baseline; gap: 6px; padding: 10px 12px; border-radius: 8px; cursor: pointer; }
+  #onb .opts .car { color: transparent; font-size: 13px; }
+  #onb .opts .num { font: 13px/1 var(--font-mono); color: var(--muted); }
+  #onb .opts b { font-weight: 500; font-size: 15px; }
+  #onb .opts small { display: block; grid-column: 3; color: var(--muted); font-size: 13px; }
+  #onb .opts li[aria-selected=true] { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), color-mix(in srgb, var(--accent) 3%, transparent)); }
+  #onb .opts li[aria-selected=true] .car, #onb .opts li[aria-selected=true] .num { color: var(--accent); }
+  #onb .opts li:hover:not([aria-selected=true]) { background: var(--color-neutral); }
+  #onb ol.opts:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; }
+  #onb .field { display: flex; gap: 8px; align-items: center; padding: 8px; }
+  #onb .field input { flex: 1; min-width: 0; font-size: 16px; background: transparent; border: 0; box-shadow: none; padding: 10px 8px; }
+  #onb .keys { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 9px 14px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+  #onb kbd { margin-right: 4px; }
+  #onb .go { font-weight: 500; font-size: 14px; border: 1px solid var(--ink); border-radius: 9px; padding: 8px 14px; min-height: 38px; background: var(--ink); color: var(--bg); }
+  #onb .go.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+  #onb .prompt { position: relative; margin: 0; padding: 14px 14px 54px; white-space: pre-wrap; word-break: break-word; font: 13px/1.6 var(--font-mono); }
+  #onb .prompt-actions { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 8px; }
+  #onb .steps { list-style: none; margin: 0; padding: 6px; counter-reset: s; }
+  #onb .steps li { counter-increment: s; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; padding: 11px 12px; }
+  #onb .steps li::before { content: counter(s) "."; font: 13px/1.6 var(--font-mono); color: var(--muted); }
+  #onb .steps b { font-weight: 500; } #onb .steps span { display: block; color: var(--muted); font-size: 13.5px; }
+  #onb .end { grid-column: 2; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  #onb .msg { grid-column: 2; margin: 12px 0 0; color: var(--bad); font-size: 14px; }
+  @media (max-width: 520px) { #onb .q { grid-template-columns: 1fr; } #onb .mark { display: none; } #onb .sub, #onb .box, #onb .end, #onb .msg { grid-column: 1; } #onb .keys { display: none; } }
+  /* The landing's backdrop: soft corner glows behind everything, a faint 56px grid that fades out behind the work area */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(760px 480px at 248px 0%, var(--glow), transparent 70%), radial-gradient(700px 440px at 100% 0%, var(--glow-2), transparent 70%), radial-gradient(560px 380px at 100% 100%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 70%); }
+  main::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 56px 56px; background-position: -1px -1px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 420px at 50% 0%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 80% 420px at 50% 0%, #000 20%, transparent 80%); }
+
+  /* top bar: Ask AI, Support, notifications, account (ADR-098) */
+  #who { margin: 0; max-width: none; }
+  .tb { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .tb-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--ink); font-size: 13.5px; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
+  .tb-btn:hover, .tb-btn[aria-expanded=true] { background: var(--color-neutral); }
+  #ai-open[aria-expanded=true] { background: var(--raised); border-color: var(--line); }
+  .tb-icon { position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 0; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+  .tb-icon:hover, .tb-icon[aria-expanded=true] { color: var(--ink); background: var(--color-neutral); }
+  .tb-ic { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .tb-btn .tb-ic { color: var(--muted); }
+  .tb-btn:hover .tb-ic { color: var(--accent); }
+  .bell-dot { position: absolute; top: 6px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+  .tb-icon.me { width: 30px; height: 30px; margin-left: 4px; border-radius: 50%; border-color: var(--line); background: var(--accent-soft); color: var(--accent); font: 600 12.5px var(--font-body); }
+  .tb-pop { position: relative; }
+  .menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; min-width: 240px; padding: 6px; border: 1px solid var(--color-border-emphasized, var(--line)); border-radius: 12px; background: var(--card); box-shadow: 0 24px 60px -16px rgba(0, 0, 0, .7); display: grid; gap: 1px; }
+  .menu.wide { min-width: 300px; }
+  .menu.hidden { display: none; }
+  .menu a, .menu button { display: grid; gap: 1px; width: 100%; min-height: 0; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 500 13.5px var(--font-body); text-align: left; text-decoration: none; cursor: pointer; }
+  .menu a small, .menu button small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .menu a:hover, .menu button:hover, .menu a:focus-visible, .menu button:focus-visible { background: var(--color-neutral); outline: none; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+  .menu .danger { color: var(--ink); }
+  .menu-h { margin: 4px 10px 6px; font-size: 12px; color: var(--muted); }
+  .menu-empty { margin: 4px 10px 10px; font-size: 13.5px; color: var(--muted); }
+  .me-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 5px; min-width: 0; }
+  .me-head > span:last-child { display: grid; min-width: 0; }
+  .me-head b { font-size: 14px; }
+  .me-head small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .me-big { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); font: 600 14px var(--font-body); }
+  .me-big.xl { width: 52px; height: 52px; font-size: 20px; }
+  @media (max-width: 760px) { .tb-btn span { display: none; } .tb-btn { padding: 0 9px; } }
+
+  /* Phones (ADR-103): tables become cards, labelled by console-nav.js; every tap is at least 40px. */
+  @media (max-width: 640px) {
+    .scroll:has(> table.stack) { border: 0; border-radius: 0; overflow: visible; }
+    table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    table.stack, table.stack tbody, table.stack tr { display: block; width: 100%; }
+    table.stack tr { margin-bottom: 10px; padding: 6px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    table.stack tbody tr:last-child { margin-bottom: 0; }
+    table.stack td { display: block; padding: 7px 14px; border: 0; white-space: normal; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+    table.stack td::after { content: ""; display: table; clear: both; }
+    table.stack td::before { content: attr(data-label); float: left; max-width: 45%; margin: 2px 14px 0 0; color: var(--muted); font: 500 11px/1.4 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; text-align: left; }
+    table.stack td:first-child { font-weight: 600; }
+    table.stack td[data-label=""]::before { display: none; }
+    table.stack td[data-label=""] button { margin: 2px 0 2px 6px; }
+    table.stack td[colspan] { text-align: left; font-weight: 400; }
+    table.stack td:empty { display: none; }
+    table.stack td:first-child { box-shadow: none !important; }
+    table.stack tr:has(.PAID), table.stack tr:has(.DELIVERED), table.stack tr:has(.ACTIVE) { box-shadow: inset 3px 0 0 var(--ok); }
+    table.stack tr:has(.FAILED), table.stack tr:has(.ABANDONED), table.stack tr:has(.EXPIRED), table.stack tr:has(.CANCELLED), table.stack tr:has(.REVERSED) { box-shadow: inset 3px 0 0 var(--bad); }
+    table.stack tr:has(.PENDING), table.stack tr:has(.PROCESSING), table.stack tr:has(.CREATED) { box-shadow: inset 3px 0 0 var(--wait); }
+    .row > button, .row label { flex: 1 1 100%; }
+    .ai { width: 100vw; border-left: 0; }
+    .ask-launch kbd { display: none; }
+  }
+  @media (pointer: coarse) {
+    .tb-icon { width: 42px; height: 42px; }
+    .tb-icon.me { width: 38px; height: 38px; }
+    .tb-btn { min-height: 42px; }
+    .side nav button, nav button { min-height: 40px; }
+    td button { min-height: 40px; }
+    .menu a, .menu button { min-height: 44px; padding: 10px 12px; align-content: center; }
+    .modeswitch { min-height: 40px; }
+    .modeswitch input { width: 20px; height: 20px; }
+  }
+
+  /* Ask AI panel */
+  .ask-launch { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--muted); font: 14px var(--font-body); text-align: left; cursor: pointer; }
+  .ask-launch span { flex: 1; }
+  .ask-launch:hover { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--ink); }
+  .ask-launch .tb-ic { color: var(--accent); }
+  .ai { position: fixed; top: var(--hh, 60px); right: 0; bottom: 0; z-index: 20; width: min(440px, 100vw); display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -30px 0 80px -30px rgba(0, 0, 0, .8); animation: ai-in .2s ease-out; }
+  .ai[hidden] { display: none; }
+  @keyframes ai-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .ai { animation: none; } }
+  @media (min-width: 1240px) { body.ai-on .shell { margin-right: min(440px, 100vw); } }
+  .ai-head { display: flex; align-items: flex-start; gap: 4px; padding: 14px 12px 12px 18px; border-bottom: 1px solid var(--line); }
+  .ai-head > div { flex: 1; display: grid; gap: 2px; }
+  .ai-head b { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .ai-head b .tb-ic { color: var(--accent); }
+  .ai-head .muted { font-size: 12.5px; }
+  .ai-log { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; background-image: radial-gradient(rgba(255, 255, 255, .05) 1px, transparent 1px); background-size: 18px 18px; }
+  .ai-hello { margin: auto 0; display: grid; justify-items: center; gap: 14px; text-align: center; padding: 10px 0 20px; }
+  .ai-orb { width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c9ffe0, #5eea9d 45%, #0f5b33 100%); box-shadow: 0 0 60px -6px rgba(94, 234, 157, .55); }
+  .ai-hello p { margin: 0; max-width: 32ch; color: var(--muted); font-size: 13.5px; }
+  .ai-hello p b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+  .ai-chips { display: grid; gap: 6px; width: 100%; }
+  .ai-chips button { min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: 13.5px var(--font-body); text-align: left; cursor: pointer; }
+  .ai-chips button:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .ai-msg { max-width: 90%; padding: 10px 13px; border-radius: 12px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ai-msg.me { align-self: flex-end; background: var(--raised); border: 1px solid var(--line); }
+  .ai-msg.bot { align-self: flex-start; background: var(--card); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+  .ai-msg.bot small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; white-space: normal; }
+  .ai-msg.wait { color: var(--muted); }
+  .ai-msg.bad { border-color: var(--line); color: var(--muted); }
+  .ai-form { display: flex; gap: 8px; align-items: flex-end; padding: 12px; border-top: 1px solid var(--line); }
+  .ai-form textarea { flex: 1; min-height: 44px; max-height: 160px; resize: none; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--ink); font: 14px/1.4 var(--font-body); }
+  .ai-form button { width: 44px; height: 44px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 12px; }
+  .ai-form button .tb-ic { stroke-width: 2; }
+
+  /* profile */
+  .pf-card { display: flex; align-items: center; gap: 14px; margin: 6px 0 18px; }
+  .pf-card > div { display: grid; }
+  .pf-card b { font-size: 16px; }
+  #pf-email { color: var(--muted); }
+
+  /* footer, as on Cloudflare's dashboard */
+  .cfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 0; margin-top: 12px; padding: 16px 0 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .cfoot a, .cfoot .ck-pref { padding: 0 12px; color: var(--muted); text-decoration: none; border-left: 1px solid var(--line); line-height: 1.2; }
+  .cfoot a:first-child { border-left: 0; }
+  .cfoot a:hover, .cfoot .ck-pref:hover { color: var(--ink); }
+  .cfoot .ck-pref { display: inline-flex; align-items: center; gap: 7px; min-height: 0; border-top: 0; border-right: 0; border-bottom: 0; border-radius: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; }
+  @media (pointer: coarse) { .cfoot a, .cfoot .ck-pref { display: inline-flex; align-items: center; min-height: 40px; } }
+  .ck-sw { position: relative; width: 26px; height: 14px; border-radius: 999px; background: var(--accent); }
+  .ck-sw::after { content: ""; position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
+  .cfoot-c { padding: 0 12px; color: var(--muted); border-left: 1px solid var(--line); }
+  @media (max-width: 700px) { .cfoot-c { flex-basis: 100%; text-align: center; border-left: 0; padding-top: 6px; } }
+
+  /* bills and cash (ADR-102) */
+  .bk-bal { align-items: flex-end; margin: 6px 0 14px; }
+  .bk-bal > span { flex: 1 1 220px; align-self: center; }
+  /* go live (ADR-101) */
+  button.sandbox-badge { cursor: pointer; min-height: 0; }
+  button.sandbox-badge:hover { border-color: var(--accent); }
+  .act-status { margin: 4px 0 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); display: grid; gap: 4px; }
+  .act-status:empty { display: none; }
+  .act-status b { font-size: 15px; }
+  .act-status.ok { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .act-h { margin: 22px 0 8px; font-size: 14px; font-weight: 600; }
+  label.check { display: flex; align-items: center; gap: 10px; margin: 16px 0 6px; font-size: 14px; color: var(--ink); }
+  label.check input { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<a class="skip" href="#app">Skip to content</a>
+<header>
+  <div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--accent)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg><h1>Agentgrid <span class="tier">Business</span></h1></div>
+  <button type="button" id="pal-open" class="palbtn" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">Search or jump <kbd>Ctrl K</kbd></button>
+  <label class="modeswitch" title="Test mode shows test orders, made with a test key, paid only by the simulator"><input type="checkbox" id="testmode"> Test mode</label>
+  <button type="button" id="sandbox-badge" class="sandbox-badge hidden" title="A shop made at sign-up: test payments only. Go live to open live payments.">Sandbox · Go live</button>
+  <div class="tb" role="toolbar" aria-label="Console">
+    <button type="button" id="ai-open" class="tb-btn" aria-controls="ai" aria-expanded="false" aria-keyshortcuts="Control+I Meta+I"><svg class="tb-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span>Ask AI</span></button>
+    <div class="tb-pop">
+      <button type="button" id="help-open" class="tb-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="help-menu"><svg class="tb-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.8a2.3 2.3 0 0 1 4.4.9c0 1.6-2.2 2-2.2 3.3M10 14.6h.01"/></svg><span>Support</span></button>
+      <div class="menu hidden" id="help-menu" role="menu" aria-label="Support">
+        <a role="menuitem" href="https://agentgrid.site/docs" target="_blank" rel="noopener">Docs and guides<small>How shops and agents use Agentgrid</small></a>
+        <a role="menuitem" href="/docs" target="_blank" rel="noopener">API reference<small>Every request, with a try-it panel</small></a>
+        <a role="menuitem" href="/status" target="_blank" rel="noopener">System status<small>Is the sandbox up</small></a>
+        <a role="menuitem" href="/changelog" target="_blank" rel="noopener">What changed<small>Release notes</small></a>
+        <button role="menuitem" type="button" data-ai-open>Ask AI about your shop<small>Reads your books; never changes anything</small></button>
+      </div>
+    </div>
+    <div class="tb-pop">
+      <button type="button" id="bell" class="tb-icon" aria-haspopup="menu" aria-expanded="false" aria-controls="bell-menu" aria-label="Notifications"><svg class="tb-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 13.5V9a5 5 0 0 1 10 0v4.5l1.5 1.5h-13zM8.3 17.2a1.9 1.9 0 0 0 3.4 0"/></svg><span class="bell-dot hidden" id="bell-dot"></span></button>
+      <div class="menu wide hidden" id="bell-menu" role="menu" aria-label="Notifications">
+        <p class="menu-h">Notifications</p>
+        <div id="bell-list"><p class="menu-empty">Nothing is waiting on you.</p></div>
+      </div>
+    </div>
+    <div class="tb-pop">
+      <button type="button" id="me" class="tb-icon me" aria-haspopup="menu" aria-expanded="false" aria-controls="me-menu" aria-label="Your account"><span id="me-avatar" aria-hidden="true">·</span></button>
+      <div class="menu wide hidden" id="me-menu" role="menu" aria-label="Your account">
+        <div class="me-head"><span class="me-big" id="me-big" aria-hidden="true">·</span><span><b id="me-name">You</b><small id="who"></small></span></div>
+        <button role="menuitem" type="button" data-go="profile">Profile<small>Your name, language and preferences</small></button>
+        <button role="menuitem" type="button" data-go="security">Sign-in and security<small>Password, passkeys, devices</small></button>
+        <button role="menuitem" type="button" data-go="activate">Go live<small>Business details and settlement account</small></button>
+        <button role="menuitem" type="button" data-go="team">Team<small>People and roles</small></button>
+        <button role="menuitem" type="button" data-go="brand">Shop and brand<small>Name, logo, receipt</small></button>
+        <button role="menuitem" type="button" data-go="settings">API keys</button>
+        <hr>
+        <button role="menuitem" type="button" data-cookie-settings>Cookie preferences</button>
+        <hr>
+        <button role="menuitem" type="button" id="out" class="danger">Sign out</button>
+      </div>
+    </div>
+  </div>
+</header>
+<div class="demo-strip"><b>Demo network</b><span>· demo banks and shops · no real money moves</span></div>
+
+<div class="shell">
+<aside class="side" id="side">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ic-orders" viewBox="0 0 20 20"><path d="M3.5 5.5h13l-1.2 9h-10.6z"/><path d="M7 5.5V4a3 3 0 0 1 6 0v1.5"/></symbol><symbol id="ic-link" viewBox="0 0 20 20"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.9.9"/><path d="M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.9-.9"/></symbol><symbol id="ic-invoice" viewBox="0 0 20 20"><path d="M5 2.5h6.5L15 6v11.5H5z"/><path d="M11.5 2.5V6H15M7.5 10h5M7.5 13h3.5"/></symbol><symbol id="ic-repeat" viewBox="0 0 20 20"><path d="M4 9V8a3 3 0 0 1 3-3h9l-2.5-2.5M16 11v1a3 3 0 0 1-3 3H4l2.5 2.5"/></symbol><symbol id="ic-qr" viewBox="0 0 20 20"><rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><path d="M11.5 11.5h2v2M17 11.5v5.5h-5.5M14.5 14.5h.01"/></symbol><symbol id="ic-rules" viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="7" cy="5" r="1.6"/><circle cx="13" cy="10" r="1.6"/><circle cx="9" cy="15" r="1.6"/></symbol><symbol id="ic-users" viewBox="0 0 20 20"><circle cx="8" cy="7" r="3"/><path d="M2.5 16.5a5.5 5.5 0 0 1 11 0M13 4.3a3 3 0 0 1 0 5.4M15 12a5.5 5.5 0 0 1 2.5 4.5"/></symbol><symbol id="ic-split" viewBox="0 0 20 20"><path d="M10 17v-6L4.5 5.5M10 11l5.5-5.5M4.5 9V5.5H8M15.5 9V5.5H12"/></symbol><symbol id="ic-flag" viewBox="0 0 20 20"><path d="M4.5 17.5V3M4.5 3.5h10l-2 3.5 2 3.5h-10"/></symbol><symbol id="ic-chart" viewBox="0 0 20 20"><path d="M3.5 16.5h13M6 13.5V9M10 13.5V5M14 13.5v-6"/></symbol><symbol id="ic-wallet" viewBox="0 0 20 20"><path d="M3.5 6.5h13v10h-13z"/><path d="M3.5 6.5 13 3.5v3M13 11.5h1.5"/></symbol><symbol id="ic-key" viewBox="0 0 20 20"><circle cx="7" cy="12.5" r="3.5"/><path d="M9.5 10 16 3.5M13.5 6l2 2M11.5 8l1.5 1.5"/></symbol><symbol id="ic-hook" viewBox="0 0 20 20"><path d="M6 13.5a3 3 0 1 1 2.6-4.5L11 13.2M14 13.5a3 3 0 1 1-1.5 5.6M7.6 5.5a3 3 0 1 1 5 2.9L10.5 12"/></symbol><symbol id="ic-team" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3"/><path d="M4.5 17a5.5 5.5 0 0 1 11 0"/></symbol><symbol id="ic-shield" viewBox="0 0 20 20"><path d="M10 2.5 16 5v5c0 3.6-2.5 6.3-6 7.5-3.5-1.2-6-3.9-6-7.5V5z"/><path d="m7.5 10 1.8 1.8 3.4-3.6"/></symbol><symbol id="ic-brush" viewBox="0 0 20 20"><path d="M15.5 3 9 9.5M11 7.5l1.5 1.5"/><path d="M8.5 10.5c-2 0-3.5 1.4-3.5 3.3 0 1.2-.7 2.2-2 2.7 1.2.6 2.5.9 3.7.9 2.4 0 4.3-1.8 4.3-4.1 0-1.4-1.1-2.8-2.5-2.8z"/></symbol><symbol id="ic-person" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.2"/><path d="M3.8 17a6.2 6.2 0 0 1 12.4 0"/></symbol><symbol id="ic-rocket" viewBox="0 0 20 20"><path d="M11.5 3.5c2.5-.8 4.5-.3 5 .5.8.5 1.3 2.5.5 5L13 13.5l-3.5.5-3.5-3.5.5-3.5z"/><circle cx="12.5" cy="7.5" r="1.4"/><path d="M6 10.5l-2.5 1 1 2.5M9.5 14l-1 2.5 2.5 1M5 15l-1.5 1.5"/></symbol><symbol id="ic-panel" viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M8 3.5v13"/></symbol></svg>
+  <div class="side-shop" title="Your shop">
+    <span class="side-avatar" id="side-avatar" aria-hidden="true">A</span>
+    <span class="side-who"><b id="side-shop">Your shop</b><small id="side-email"></small></span>
+  </div>
+  <nav id="tabs" role="tablist" aria-label="Sections" aria-orientation="vertical">
+    <span class="grp" aria-hidden="true">Payments</span>
+    <button role="tab" data-tab="orders" data-key="o" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#ic-orders"/></svg><span class="lbl">Orders</span></button>
+    <button role="tab" data-tab="links" data-key="l" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-link"/></svg><span class="lbl">Payment links</span></button>
+    <button role="tab" data-tab="invoices" data-key="i" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-invoice"/></svg><span class="lbl">Invoices</span></button>
+    <button role="tab" data-tab="subs" data-key="s" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-repeat"/></svg><span class="lbl">Subscriptions</span></button>
+    <button role="tab" data-tab="shopqr" data-key="q" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg><span class="lbl">Shop QR</span></button>
+    <button role="tab" data-tab="rules" data-key="u" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-rules"/></svg><span class="lbl">Rules</span></button>
+    <span class="grp" aria-hidden="true">Customers</span>
+    <button role="tab" data-tab="catalog" data-key="c" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-users"/></svg><span class="lbl">Customers &amp; products</span></button>
+    <button role="tab" data-tab="splits" data-key="e" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-split"/></svg><span class="lbl">Sellers</span></button>
+    <button role="tab" data-tab="disputes" data-key="d" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-flag"/></svg><span class="lbl">Disputes</span></button>
+    <span class="grp" aria-hidden="true">Money</span>
+    <button role="tab" data-tab="reports" data-key="r" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-chart"/></svg><span class="lbl">Statements</span></button>
+    <button role="tab" data-tab="books" data-key="m" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg><span class="lbl">Bills &amp; cash</span></button>
+    <span class="grp" aria-hidden="true">Developers</span>
+    <button role="tab" data-tab="settings" data-key="k" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-key"/></svg><span class="lbl">API keys</span></button>
+    <button role="tab" data-tab="hooks" data-key="w" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-hook"/></svg><span class="lbl">Webhooks</span></button>
+    <span class="grp" aria-hidden="true">Account</span>
+    <button role="tab" data-tab="profile" data-key="p" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-person"/></svg><span class="lbl">Profile</span></button>
+    <button role="tab" data-tab="activate" data-key="v" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-rocket"/></svg><span class="lbl">Go live</span></button>
+    <button role="tab" data-tab="team" data-key="t" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-team"/></svg><span class="lbl">Team</span></button>
+    <button role="tab" data-tab="security" data-key="y" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-shield"/></svg><span class="lbl">Sign-in &amp; security</span></button>
+    <button role="tab" data-tab="brand" data-key="b" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#ic-brush"/></svg><span class="lbl">Brand &amp; receipt</span></button>
+  </nav>
+  <div class="side-foot">
+    <button type="button" id="side-toggle" class="side-toggle" aria-label="Collapse the sidebar" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#ic-panel"/></svg></button>
+  </div>
+</aside>
+<main id="app" tabindex="-1">
+  <div id="msg" class="msg" role="status" aria-live="polite"></div>
+
+  <section id="orders">
+    <div id="gs" class="getstarted hidden" aria-labelledby="gs-title">
+      <div class="gs-head"><div><h2 id="gs-title">Get started</h2><p class="muted" id="gs-sub">Your sandbox shop is ready. Four steps to your first payment.</p></div><button type="button" class="ghost sm" id="gs-hide">Hide</button></div>
+      <ol class="gs-steps" id="gs-steps"></ol>
+    </div>
+    <div id="o-approvals"></div>
+    <button type="button" class="ask-launch" data-ai-open><svg class="tb-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span>Ask AI about your books: “How much did we take this week?”</span><kbd>Ctrl I</kbd></button>
+    <details id="dg" class="digest"><summary>Yesterday <span id="dg-head" class="muted"></span></summary><ul id="dg-lines"></ul></details>
+    <details id="fu" class="digest hidden"><summary>Follow-ups to review <span id="fu-count" class="pill PENDING"></span></summary>
+      <p class="muted">Drafts only. Nothing is sent until you send it.</p><div id="fu-list"></div></details>
+    <h2>Orders</h2>
+    <div class="summary" id="o-summary" aria-label="Summary of the orders shown">
+      <div class="stat all"><span>Orders shown</span><b id="s-count">0</b></div>
+      <div class="stat paid"><span>Paid</span><b id="s-paid">₹0.00</b></div>
+      <div class="stat open"><span>In progress</span><b id="s-open">0</b></div>
+      <div class="stat fail"><span>Failed or expired</span><b id="s-fail">0</b></div>
+    </div>
+    <div class="row sub">
+      <label>Status<select id="o-status"><option value="">All</option><option>CREATED</option><option>PROCESSING</option><option>PAID</option><option>FAILED</option><option>EXPIRED</option><option>CANCELLED</option><option>REVERSED</option></select></label>
+      <button id="o-refresh">Refresh</button>
+    </div>
+    <div class="scroll"><table aria-label="Orders"><thead><tr><th>Order</th><th>Amount</th><th>Status</th><th>Refunded</th><th>Created</th></tr></thead><tbody id="o-rows"></tbody></table></div>
+    <div id="o-detail" class="hidden"></div>
+  </section>
+
+  <section id="links" class="hidden">
+    <h2>Payment links</h2>
+    <form id="l-form" class="row">
+      <label>Reference<input id="l-ref" required maxlength="64" placeholder="INV-1001"></label>
+      <label>Amount (₹)<input id="l-amt" required inputmode="decimal" placeholder="499.00"></label>
+      <label>Note<input id="l-note" maxlength="100"></label>
+      <label>Valid for (days)<input id="l-days" type="number" min="1" max="90" value="7"></label>
+      <button class="primary" type="submit">Create link</button>
+    </form>
+    <div class="scroll"><table aria-label="Payment links"><thead><tr><th>Link</th><th>Amount</th><th>Status</th><th>Expires</th><th></th></tr></thead><tbody id="l-rows"></tbody></table></div>
+  </section>
+
+  <section id="hooks" class="hidden">
+    <h2>Webhooks</h2>
+    <div class="row">
+      <label>Status<select id="h-status"><option value="">All</option><option>PENDING</option><option>DELIVERED</option><option>ABANDONED</option></select></label>
+      <button id="h-refresh">Refresh</button>
+      <button id="h-ping">Send a test webhook</button>
+    </div>
+    <div class="scroll"><table aria-label="Webhooks"><thead><tr><th>Event</th><th>Order</th><th>Status</th><th>Tries</th><th>Last error</th><th></th></tr></thead><tbody id="h-rows"></tbody></table></div>
+  </section>
+
+  <section id="catalog" class="hidden">
+    <h2>Customers</h2>
+    <div class="row"><label>Search<input id="cu-q" type="search" placeholder="Name, email, phone or UPI address"></label></div>
+    <div class="scroll"><table aria-label="Customers"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>UPI</th><th>GSTIN</th></tr></thead><tbody id="cu-rows"></tbody></table></div>
+    <form id="cu-form" class="row" style="margin-top:14px" novalidate>
+      <label>Name<input id="cu-name" required></label><label>Email<input id="cu-email" type="email"></label><label>Phone<input id="cu-phone" inputmode="tel" placeholder="+919876543210"></label>
+      <label>UPI address<input id="cu-vpa" placeholder="name@bank"></label><label>GSTIN (optional)<input id="cu-gstin" placeholder="29ABCDE1234F1Z5"></label>
+      <button class="primary" type="submit">Add customer</button>
+    </form>
+    <h2 class="sub">Products</h2>
+    <div class="scroll"><table aria-label="Products"><thead><tr><th>Name</th><th>Price (before GST)</th><th>GST</th><th>HSN/SAC</th><th></th></tr></thead><tbody id="pr-rows"></tbody></table></div>
+    <form id="pr-form" class="row" style="margin-top:14px" novalidate>
+      <label>Name<input id="pr-name" required></label><label>Price, before GST (₹)<input id="pr-price" inputmode="decimal" required></label>
+      <label>GST rate<select id="pr-gst"><option>0</option><option>5</option><option>12</option><option selected>18</option><option>28</option></select></label>
+      <label>HSN or SAC<input id="pr-hsn" inputmode="numeric" placeholder="6109"></label><label>Unit<input id="pr-unit" placeholder="piece"></label>
+      <button class="primary" type="submit">Add product</button>
+    </form>
+  </section>
+
+  <section id="invoices" class="hidden">
+    <h2>Invoices</h2>
+    <div class="scroll"><table aria-label="Invoices"><thead><tr><th>Number</th><th>Customer</th><th>Total</th><th>Status</th><th>Due</th><th></th></tr></thead><tbody id="iv-rows"></tbody></table></div>
+    <details class="sub" id="ivm"><summary>Draft from a customer's message</summary>
+      <p class="muted">Paste what the customer wrote. It is read into a draft for you to check; nothing is sent or saved until you press Save.</p>
+      <textarea id="ivm-text" aria-label="A customer's message to draft an invoice from" rows="3" maxlength="2000" placeholder="Hi, this is Asha Traders. Please send 2 cotton tees and 1 kurta @ 899, due in 15 days."></textarea>
+      <div class="row"><button type="button" id="ivm-read">Read message</button></div>
+      <div id="ivm-out"></div>
+    </details>
+    <h2 class="sub">New invoice</h2>
+    <form id="iv-form" novalidate>
+      <div class="row"><label>Customer<select id="iv-cust"></select></label><label>Due in (days)<input id="iv-due" type="number" min="1" max="90" value="15"></label></div>
+      <div id="iv-lines"></div>
+      <div class="row"><button type="button" id="iv-add">Add a line</button><span class="muted" id="iv-sum"></span></div>
+      <label>Notes (optional)<input id="iv-notes" maxlength="300"></label>
+      <div class="row" style="margin-top:12px"><button class="primary" type="submit">Save draft</button></div>
+    </form>
+    <details class="sub"><summary>Your billing details on invoices</summary>
+      <form id="bl-form" class="row" novalidate>
+        <label>Legal name<input id="bl-name"></label><label>GSTIN<input id="bl-gstin" placeholder="29ABCDE1234F1Z5"></label><label>State code<input id="bl-state" placeholder="29"></label>
+        <label>Address<input id="bl-addr"></label><label>Number prefix<input id="bl-prefix" placeholder="INV"></label><button type="submit">Save</button>
+      </form>
+    </details>
+    <div id="iv-share" class="hidden"></div>
+  </section>
+
+  <section id="subs" class="hidden">
+    <h2>Subscriptions</h2>
+    <div class="scroll"><table aria-label="Subscriptions"><thead><tr><th>Payer</th><th>Plan</th><th>Status</th><th>Next charge</th><th>Note</th><th></th></tr></thead><tbody id="sb-rows"></tbody></table></div>
+    <form id="sb-form" class="row" style="margin-top:14px" novalidate>
+      <label>Plan<select id="sb-plan"></select></label><label>Customer's UPI address<input id="sb-payer" placeholder="name@bank"></label>
+      <button class="primary" type="submit">Ask for autopay</button>
+    </form>
+    <p class="muted">The customer approves one autopay in their UPI app with their PIN; after that each period is charged without a PIN. A payment the bank has not answered is waited on, never taken twice. A declined one is tried again after 1, 3 and 5 days.</p>
+    <h2 class="sub">Plans</h2>
+    <div class="scroll"><table aria-label="Plans"><thead><tr><th>Name</th><th>Price</th><th>Every</th><th>Trial</th></tr></thead><tbody id="pl-rows"></tbody></table></div>
+    <form id="pl-form" class="row" style="margin-top:14px" novalidate>
+      <label>Name<input id="pl-name"></label><label>Price (₹)<input id="pl-amt" inputmode="decimal"></label>
+      <label>Every<select id="pl-int"><option value="MONTHLY">month</option><option value="WEEKLY">week</option></select></label>
+      <label>Free trial (days)<input id="pl-trial" type="number" min="0" max="90" value="0"></label><button type="submit">Add plan</button>
+    </form>
+  </section>
+
+  <section id="reports" class="hidden">
+    <h2>Statement</h2>
+    <form id="st-form" class="row" novalidate>
+      <label>From<input id="st-from" type="date"></label><label>To<input id="st-to" type="date"></label>
+      <button class="primary" type="submit">Show</button><button type="button" data-st="csv">Download CSV</button><button type="button" data-st="xlsx">Download Excel</button>
+    </form>
+    <div class="summary" id="st-sum"></div>
+    <div class="scroll" style="margin-top:14px"><table aria-label="Statement"><thead><tr><th>When</th><th>Type</th><th>Order</th><th>Payer</th><th>Status</th><th>Amount</th></tr></thead><tbody id="st-rows"></tbody></table></div>
+    <p class="muted">Money from each UPI payment reaches your bank account when it is paid; this is the record of it. A payment a bank has not answered yet is shown as waiting and is not in the net.</p>
+  </section>
+
+  <section id="splits" class="hidden">
+    <h2>Sellers' payouts</h2>
+    <div class="scroll"><table aria-label="Sellers' payouts"><thead><tr><th>Order</th><th>Seller</th><th>Amount</th><th>State</th></tr></thead><tbody id="sp-rows"></tbody></table></div>
+    <form id="sp-form" class="row" style="margin-top:14px" novalidate>
+      <label>Shop UPI PIN<input id="sp-pin" type="password" inputmode="numeric" autocomplete="off"></label>
+      <button class="primary" type="submit">Pay every due part</button>
+    </form>
+    <p class="muted">An order can name sellers' parts. When the customer has paid, you pay each seller from your account here. Each part is paid once; one the bank has not answered waits and is never sent again.</p>
+    <h2 class="sub">Sellers</h2>
+    <div class="scroll"><table aria-label="Sellers"><thead><tr><th>Name</th><th>UPI address</th><th>Id (use in orders)</th></tr></thead><tbody id="sl-rows"></tbody></table></div>
+    <form id="sl-form" class="row" style="margin-top:14px" novalidate>
+      <label>Name<input id="sl-name"></label><label>UPI address<input id="sl-vpa" placeholder="name@bank"></label><button type="submit">Add seller</button>
+    </form>
+  </section>
+
+  <section id="books" class="hidden">
+    <h2>Bills and cash</h2>
+    <p class="muted">What is expected in and out over the next two weeks, and the bills you owe. An agent can add a bill; only an owner or finance person pays it, with the shop's UPI PIN.</p>
+    <div id="bk-flags"></div>
+    <form id="bk-bal-form" class="row bk-bal" data-no-submit novalidate>
+      <span class="muted" id="bk-bal-now">Your bank balance is not known here.</span>
+      <label>Bank balance (₹)<input id="bk-bal" inputmode="decimal" placeholder="84250.00"></label>
+      <label>As on<input id="bk-bal-date" type="date"></label>
+      <button type="submit">Use this balance</button>
+    </form>
+    <div class="scroll"><table class="nostack" aria-label="Cash-flow forecast, next 14 days"><thead><tr><th>Day</th><th>Expected in</th><th>Due out</th><th>Net</th><th>Balance</th><th>What</th></tr></thead><tbody id="bk-days"></tbody></table></div>
+    <p class="muted" id="bk-basis"></p>
+    <h2 class="sub">Bills to pay</h2>
+    <div class="scroll"><table aria-label="Bills to pay"><thead><tr><th>Due</th><th>Vendor</th><th>Amount</th><th>Status</th><th>Added by</th><th></th></tr></thead><tbody id="bk-bills"></tbody></table></div>
+    <form id="bk-form" class="row" data-no-submit novalidate style="margin-top:14px">
+      <label>Vendor<input id="bk-vendor" maxlength="80" placeholder="Sharma Dairy" list="bk-vendor-list"></label><datalist id="bk-vendor-list"></datalist>
+      <label>Vendor's UPI address<input id="bk-payto" maxlength="256" placeholder="sharma@bank"></label>
+      <label>Amount (₹)<input id="bk-amount" inputmode="decimal" placeholder="4200.00"></label>
+      <label>Due<input id="bk-due" type="date"></label>
+      <label>Note<input id="bk-note" maxlength="140" placeholder="November milk"></label>
+      <button type="submit">Add bill</button>
+    </form>
+    <h2 class="sub">Recurring bills</h2>
+    <p class="muted">Rent, a supplier, a subscription. A week before each due date it adds an ordinary bill above; you still pay each one with the PIN.</p>
+    <div class="scroll"><table aria-label="Recurring bills"><thead><tr><th>Vendor</th><th>Amount</th><th>Every</th><th>Next due</th><th>Note</th><th></th></tr></thead><tbody id="bk-rec"></tbody></table></div>
+    <form id="bk-rec-form" class="row" data-no-submit novalidate style="margin-top:14px">
+      <label>Vendor<select id="bk-rec-vendor"></select></label>
+      <label>Amount (₹)<input id="bk-rec-amount" inputmode="decimal" placeholder="25000.00"></label>
+      <label>Every<select id="bk-rec-every"><option value="monthly">Month</option><option value="weekly">Week</option><option value="quarterly">Quarter</option></select></label>
+      <label>First due<input id="bk-rec-first" type="date"></label>
+      <label>Note<input id="bk-rec-note" maxlength="140" placeholder="Rent"></label>
+      <button type="submit">Start</button>
+    </form>
+    <h2 class="sub">Saved vendors</h2>
+    <div class="scroll"><table aria-label="Saved vendors"><thead><tr><th>Vendor</th><th>UPI address</th><th>Note</th><th>Added by</th></tr></thead><tbody id="bk-vendors"></tbody></table></div>
+    <form id="bk-v-form" class="row" data-no-submit novalidate style="margin-top:14px">
+      <label>Name<input id="bk-v-name" maxlength="80" placeholder="Sharma Dairy"></label>
+      <label>UPI address<input id="bk-v-payto" maxlength="256" placeholder="sharma@bank"></label>
+      <label>Note<input id="bk-v-note" maxlength="140" placeholder="Milk, daily"></label>
+      <button type="submit">Save vendor</button>
+    </form>
+    <p class="muted"><a href="/gw/v1/agent/audit.csv" download>Download the agent log</a> (CSV, with emails, UPI addresses, phone numbers, PANs and 12-digit numbers removed).</p>
+  </section>
+
+  <section id="disputes" class="hidden">
+    <h2>Disputes about your payments</h2>
+    <div id="dp-list"></div>
+    <p class="muted">A customer's bank or the network opened these. The operator decides; add what shows the payment was right (an invoice number, delivery proof, a reference). Your words go into the dispute's record with your name.</p>
+  </section>
+
+  <section id="shopqr" class="hidden">
+    <h2>Your shop's QR code</h2>
+    <p class="muted">Print it for your counter. Customers scan it with a UPI app and type the amount. It is the standard <code>upi://pay</code> code; on this demo network only the Agentgrid payer app can pay it. For a fixed amount, each order's checkout has its own code.</p>
+    <div class="qrcard"><img id="sq-img" alt="Your shop's UPI QR code" width="240" height="240"><div><div class="muted">Pays</div><b id="sq-vpa"></b><div class="secret" id="sq-link"></div><p><a class="dl" id="sq-dl" download="shop-upi-qr.png">Download the picture</a></p></div></div>
+  </section>
+
+  <section id="team" class="hidden">
+    <h2>People in this shop</h2>
+    <div class="scroll"><table aria-label="People in this shop"><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Sign-in</th><th></th></tr></thead><tbody id="tm-rows"></tbody></table></div>
+    <form id="tm-form" class="row" style="margin-top:16px" novalidate>
+      <label>Invite by email<input id="tm-email" type="email" autocomplete="off" required></label>
+      <label>Role<select id="tm-role"><option value="support">Support: orders, cancel, links, resend webhooks</option><option value="finance">Finance: plus refunds and new orders</option><option value="developer">Developer: orders, webhooks, API keys</option><option value="admin">Admin: everything but owners</option><option value="owner">Owner: everything</option></select></label>
+      <button class="primary" type="submit">Send invite</button>
+    </form>
+    <div id="tm-link" class="hidden"></div>
+    <h2 class="sub">Refunds that need two people</h2>
+    <form id="tm-limit" class="row" novalidate>
+      <label>Refunds above this amount wait for a second person (₹; empty means never)<input id="tm-over" inputmode="decimal" placeholder="for example 5000.00"></label>
+      <button type="submit">Save</button>
+    </form>
+    <p class="muted">Only owners and admins can invite or change people, and only owners can make or change an owner. A shop always keeps one owner. Each person sets their own password and authenticator.</p>
+  </section>
+
+  <section id="rules" class="hidden">
+    <h2>Rules</h2>
+    <p class="muted">When something happens to an order, do something. A rule never declines a payment or moves money: it tags, holds payouts to sellers until someone releases them, tells your server, or proposes a refund that a person approves.</p>
+    <form id="ru-form" novalidate>
+      <div class="row"><label>Name<input id="ru-name" maxlength="60" placeholder="Big first orders"></label>
+        <label>When<select id="ru-event"><option value="order.paid">an order is paid</option><option value="order.failed">a payment fails</option><option value="order.expired">an order expires</option><option value="order.reversed">a payment is reversed</option></select></label></div>
+      <div class="row"><label>and the amount is over<input id="ru-over" inputmode="decimal" placeholder="(any)"></label>
+        <label>and the payer looks like<input id="ru-payer" placeholder="*@newbank"></label>
+        <label>and it is their payment number<input id="ru-count" type="number" min="2" max="1000" placeholder="(any)"></label>
+        <label>within<select id="ru-window"><option value="1h">1 hour</option><option value="24h">1 day</option><option value="168h">7 days</option><option value="720h">30 days</option></select></label></div>
+      <div class="row"><label>and metadata key<input id="ru-mk" maxlength="40" placeholder="(any)"></label><label>is<input id="ru-mv" maxlength="200"></label></div>
+      <div class="row"><label>Then tag it<input id="ru-tag" maxlength="32" placeholder="review"></label>
+        <label class="check"><input type="checkbox" id="ru-hold"> hold payouts to sellers</label>
+        <label class="check"><input type="checkbox" id="ru-notify"> tell my server (rule.matched)</label>
+        <label class="check"><input type="checkbox" id="ru-refund"> propose a full refund</label></div>
+      <div class="row"><button type="button" id="ru-test">Backtest on past orders</button><button class="primary" type="submit">Save rule</button></div>
+      <p id="ru-report" class="muted"></p>
+    </form>
+    <div class="scroll"><table aria-label="Rules"><thead><tr><th>Rule</th><th>When</th><th>Then</th><th>Matched</th><th>On</th><th></th></tr></thead><tbody id="ru-rows"></tbody></table></div>
+    <div id="ru-sug"></div>
+  </section>
+
+  <section id="brand" class="hidden">
+    <h2>Brand &amp; receipt</h2>
+    <p class="muted">How your checkout, payment links and receipts look to customers. Leave a field empty to use the default.</p>
+    <div class="brandgrid">
+      <form id="br-form" novalidate>
+        <div class="row"><label>Name customers see<input id="br-name" maxlength="60" placeholder="Your shop"></label><label>Logo (https address)<input id="br-logo" type="url" maxlength="300" placeholder="https://…/logo.png"></label></div>
+        <div class="row">
+          <label>Accent<span class="pick"><input id="br-color" type="color" value="#067b3e"><input id="br-color-t" maxlength="7" placeholder="#067b3e" aria-label="Accent as #rrggbb"></span></label>
+          <label>Second accent<span class="pick"><input id="br-color2" type="color" value="#1a8446"><input id="br-color2-t" maxlength="7" placeholder="(lighter accent)" aria-label="Second accent as #rrggbb"></span></label>
+        </div>
+        <div class="row">
+          <label>Corners <span id="br-radius-v" class="muted"></span><input id="br-radius" type="range" min="0" max="24" step="1" value="16"></label>
+          <label>Font<select id="br-font"><option value="">Default</option><option value="system">System</option><option value="rounded">Rounded</option><option value="serif">Serif</option><option value="mono">Mono</option></select></label>
+          <input type="hidden" id="br-appearance" value="">
+        </div>
+        <label>Receipt note <span class="muted">({shop}, {amount} and {order} are filled in)</span><input id="br-note" maxlength="280" placeholder="Thanks for shopping at {shop}! Show this for {amount} at the counter."></label>
+        <label>How customers reach you<input id="br-support" maxlength="120" placeholder="help@yourshop.in · +91 …"></label>
+        <div class="row" style="margin-top:14px"><button class="primary" type="submit">Save brand</button><button type="button" id="br-reset">Use the defaults</button></div>
+      </form>
+      <div class="preview" id="br-preview" aria-label="Preview">
+        <div class="pv-top"><span class="pv-logo">₹</span><span id="pv-name">Your shop</span></div>
+        <div class="pv-amt">₹499.00</div>
+        <button type="button" class="pv-pay" tabindex="-1">Pay ₹499.00</button>
+        <p class="pv-note" id="pv-note"></p>
+        <p class="pv-support muted" id="pv-support"></p>
+      </div>
+    </div>
+    <h2 class="sub">Your own domain</h2>
+    <p class="muted">Put checkout, payment links and invoices on your address, like <code>pay.yourshop.in</code>. Until it is verified, nothing changes.</p>
+    <form id="dm-form" class="row" novalidate><label>Domain<input id="dm-name" placeholder="pay.yourshop.in" autocomplete="off" spellcheck="false"></label><button type="submit">Claim</button></form>
+    <div id="dm-state"></div>
+  </section>
+
+  <section id="profile" class="hidden">
+    <h2>Profile</h2>
+    <p class="muted">How the console knows you. Your email is how you sign in; it is not shown to customers.</p>
+    <form id="pf-form" data-no-submit novalidate>
+      <div class="pf-card">
+        <span class="me-big xl" id="pf-avatar" aria-hidden="true">·</span>
+        <div><b id="pf-title">You</b><span class="muted" id="pf-sub"></span></div>
+      </div>
+      <div class="row">
+        <label>Your name<input id="pf-name" maxlength="60" autocomplete="name" placeholder="Asha Rao"></label>
+        <label>Email<input id="pf-email" readonly aria-readonly="true"></label>
+      </div>
+      <div class="row">
+        <label>Console language<select id="pf-lang"></select></label>
+        <label>I use Agentgrid to<select id="pf-use">
+          <option value="shop">Accept payments in my shop</option>
+          <option value="build">Build payments into my app or site</option>
+          <option value="agent">Connect an AI agent to payments</option>
+          <option value="explore">Explore the sandbox</option>
+        </select></label>
+        <label>Coding agent<select id="pf-agent">
+          <option value="">Not set</option><option value="claude-code">Claude Code</option><option value="cursor">Cursor</option><option value="codex">Codex</option>
+          <option value="copilot">GitHub Copilot</option><option value="other">Another coding agent</option><option value="chat">A chat assistant</option><option value="none">None</option>
+        </select></label>
+      </div>
+      <div class="row"><button class="primary" type="submit">Save profile</button></div>
+    </form>
+    <h2 class="sub">Your shop</h2>
+    <div class="scroll"><table aria-label="Your shop"><tbody>
+      <tr><th scope="row">Shop</th><td id="pf-shop"></td></tr>
+      <tr><th scope="row">Shop id</th><td><code id="pf-shopid"></code></td></tr>
+      <tr><th scope="row">Your role</th><td id="pf-role"></td></tr>
+      <tr><th scope="row">Mode</th><td id="pf-mode"></td></tr>
+    </tbody></table></div>
+    <h2 class="sub">Privacy</h2>
+    <p class="muted">Agentgrid sets only the cookies it needs to keep you signed in. <a href="https://agentgrid.site/cookies" target="_blank" rel="noopener">Cookie policy</a></p>
+    <div class="row"><button type="button" data-cookie-settings>Cookie preferences</button></div>
+  </section>
+
+  <section id="activate" class="hidden">
+    <h2>Go live</h2>
+    <div class="act-status" id="act-status" aria-live="polite"></div>
+    <form id="act-form" data-no-submit novalidate>
+      <p class="muted">Tell us about the business and where its money should settle. An operator checks it, usually within two working days. Until then the shop stays in the sandbox, and nothing you have built changes.</p>
+      <h3 class="act-h">The business</h3>
+      <div class="row">
+        <label>Legal name<input id="act-legalName" maxlength="120" autocomplete="organization" placeholder="As on the PAN"></label>
+        <label>Kind of business<select id="act-businessType">
+          <option value="">Choose…</option><option value="individual">Individual</option><option value="proprietorship">Sole proprietorship</option>
+          <option value="partnership">Partnership</option><option value="llp">LLP</option><option value="private_limited">Private limited company</option>
+          <option value="public_limited">Public limited company</option><option value="trust">Trust</option><option value="society">Society</option>
+        </select></label>
+      </div>
+      <div class="row">
+        <label>PAN<input id="act-pan" maxlength="10" autocapitalize="characters" spellcheck="false" placeholder="ABCDE1234F"></label>
+        <label>GSTIN (if registered)<input id="act-gstin" maxlength="15" autocapitalize="characters" spellcheck="false" placeholder="27ABCDE1234F1Z5"></label>
+        <label>Phone<input id="act-phone" type="tel" maxlength="16" autocomplete="tel" placeholder="+91 98765 43210"></label>
+      </div>
+      <label>What the business sells<input id="act-sells" maxlength="300" placeholder="Tea, snacks and packaged tea leaves"></label>
+      <label>Website (if any)<input id="act-website" maxlength="200" type="url" placeholder="https://"></label>
+      <h3 class="act-h">Registered address</h3>
+      <label>Address<input id="act-address" maxlength="200" autocomplete="street-address"></label>
+      <div class="row">
+        <label>City<input id="act-city" maxlength="60" autocomplete="address-level2"></label>
+        <label>State<input id="act-stateName" maxlength="60" autocomplete="address-level1"></label>
+        <label>PIN code<input id="act-pinCode" inputmode="numeric" maxlength="6" autocomplete="postal-code"></label>
+      </div>
+      <h3 class="act-h">Settlement bank account</h3>
+      <p class="muted">Payments to the shop settle here. It must be in the business's name.</p>
+      <div class="row">
+        <label>Account holder<input id="act-accountHolder" maxlength="120"></label>
+        <label>Account number<input id="act-accountNumber" inputmode="numeric" maxlength="18" autocomplete="off" spellcheck="false"></label>
+        <label>IFSC<input id="act-ifsc" maxlength="11" autocapitalize="characters" spellcheck="false" placeholder="HDFC0001234"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="act-agree"> These details are true, and the account belongs to the business.</label>
+      <div class="row">
+        <button class="primary" type="submit" id="act-submit">Send for review</button>
+        <button type="button" id="act-draft">Save draft</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="security" class="hidden">
+    <h2>How you sign in</h2>
+    <div class="scroll"><table aria-label="How you sign in"><tbody>
+      <tr><th scope="row">Email</th><td id="se-email"></td></tr>
+      <tr><th scope="row">Password</th><td id="se-pw"></td></tr>
+      <tr><th scope="row">Authenticator app</th><td><span class="pill ACTIVE">on</span> always asked after the first step</td></tr>
+      <tr><th scope="row">Google</th><td id="se-google"></td></tr>
+      <tr><th scope="row">Passkeys</th><td id="se-pk"></td></tr>
+    </tbody></table></div>
+    <div class="row" id="se-actions" style="margin-top:14px"></div>
+    <form id="se-code-form" class="row hidden" novalidate>
+      <label>A code from your authenticator app (or a recovery code)<input id="se-code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required></label>
+      <button class="primary" type="submit" id="se-code-go">Confirm</button>
+    </form>
+    <h2 class="sub">Password</h2>
+    <form id="pw-form" data-no-submit novalidate>
+      <div class="row">
+        <label>Current password<input id="pw-cur" type="password" autocomplete="current-password"></label>
+        <label>New password<input id="pw-new" type="password" autocomplete="new-password" minlength="12" placeholder="12 characters or more"></label>
+        <label>Code from your authenticator<input id="pw-code" inputmode="numeric" autocomplete="one-time-code" maxlength="11"></label>
+      </div>
+      <div class="row"><button class="primary" type="submit">Change password</button></div>
+      <p class="muted">Changing it signs out every other browser. This one stays signed in.</p>
+    </form>
+    <h2 class="sub">Devices</h2>
+    <p class="muted">Signed in somewhere you no longer use? End every other session at once.</p>
+    <div class="row"><button type="button" id="se-end">Sign out all other browsers</button></div>
+    <h2 class="sub">Recent activity</h2>
+    <div class="scroll"><table aria-label="Recent sign-in activity"><thead><tr><th>When</th><th>What</th><th>How</th><th>Result</th><th>From</th></tr></thead><tbody id="se-act"></tbody></table></div>
+    <p class="muted">Google never replaces the second step. A passkey can answer it instead of a code. Connecting Google, adding or removing a passkey all ask for a code.</p>
+  </section>
+
+  <section id="settings" class="hidden">
+    <h2>API keys</h2>
+    <div class="scroll"><table aria-label="API keys"><thead><tr><th>Key</th><th>Mode</th><th>Source</th><th>Active</th><th>Ends</th></tr></thead><tbody id="k-rows"></tbody></table></div>
+    <h2 class="sub">Requests</h2>
+    <p class="muted">The last 500 calls made with your keys in this mode, newest first. Bodies are never kept. Quote the request id when you ask for help.</p>
+    <div class="row">
+      <label>Status<select id="rq-status"><option value="">All</option><option value="2xx">Succeeded</option><option value="4xx">Refused (4xx)</option><option value="5xx">Failed (5xx)</option></select></label>
+      <button type="button" id="rq-refresh">Refresh</button>
+    </div>
+    <div class="scroll"><table aria-label="API requests"><thead><tr><th>When</th><th>Request</th><th>Status</th><th>Key</th><th>Time</th><th>Request id</th></tr></thead><tbody id="rq-rows"></tbody></table></div>
+    <h2 class="sub">AI tools (MCP)</h2>
+    <p class="muted">Your own AI tools can connect to <code>/mcp</code> with a restricted key. They read with <code>orders:read</code>; a refund they propose waits for approval with your PIN, and a rule they propose is saved switched off. Every call, allowed or refused, is listed here.</p>
+    <div class="scroll"><table aria-label="AI tools"><thead><tr><th>When</th><th>Tool</th><th>Key</th><th>Outcome</th></tr></thead><tbody id="mcp-rows"></tbody></table></div>
+    <h2 class="sub">Apps</h2>
+    <p class="muted">Apps you added to this shop, and the scopes you approved. Removing one ends its access and its webhooks at once. <a href="/apps" target="_blank" rel="noopener">Browse apps</a></p>
+    <div class="scroll"><table aria-label="Apps"><thead><tr><th>App</th><th>Scopes</th><th>Added by</th><th>Webhooks</th><th></th></tr></thead><tbody id="ap-rows"></tbody></table></div>
+    <details class="sub"><summary>Build an app for other shops</summary>
+      <form id="ap-form" novalidate>
+        <div class="row"><label>Name<input id="ap-name" maxlength="40" placeholder="Ledger Sync"></label><label>Website (https)<input id="ap-home" placeholder="https://…"></label></div>
+        <label>What it does<input id="ap-desc" maxlength="280"></label>
+        <label>Redirect addresses, one per line (exact https; http only for localhost)<textarea id="ap-redirects" rows="2" placeholder="https://yourapp.example/oauth/callback"></textarea></label>
+        <div class="row" id="ap-scopes"></div>
+        <label>Webhook address for installing shops' events (optional, https)<input id="ap-hook" placeholder="https://yourapp.example/hooks"></label>
+        <div class="row"><button class="primary" type="submit">Register app</button></div>
+      </form>
+      <div id="ap-new" class="hidden"></div>
+      <div class="scroll"><table aria-label="Your apps"><thead><tr><th>Your apps</th><th>Client id</th><th>Listed</th></tr></thead><tbody id="ap-mine"></tbody></table></div>
+    </details>
+    <h2 class="sub">Test key</h2>
+    <p class="muted">Orders made with a test key are test orders: they never reach the payment network and no money moves. Pay them with <code>success@sandbox</code>, <code>decline@sandbox</code>, <code>nofunds@sandbox</code>, <code>slow@sandbox</code> (paid after 10 s) or <code>deemed@sandbox</code> (no answer, paid after 30 s); PIN <code>0000</code> is a wrong PIN.</p>
+    <button type="button" id="k-test">Make a test key</button>
+    <h2 class="sub">Restricted key</h2>
+    <p class="muted">For a server or tool that needs only part of the API. It can never manage keys, settings, people or approvals.</p>
+    <form id="rk-form" novalidate>
+      <div class="row"><label>Name (what uses it)<input id="rk-name" placeholder="warehouse app"></label></div>
+      <div class="row" id="rk-scopes"></div>
+      <div class="row"><button type="submit">Make a restricted key</button></div>
+    </form>
+    <h2 class="sub live-only">Rotate</h2>
+    <p class="muted sandbox-only hidden">Live keys open after your shop is activated. In the sandbox, use test keys and restricted keys.</p>
+    <form id="k-form" class="row live-only">
+      <label>Keep the old keys working for (hours, 0 to 168)<input id="k-grace" type="number" min="0" max="168" value="24"></label>
+      <button class="primary" type="submit">Make a new key</button>
+    </form>
+    <div id="k-new" class="hidden"></div>
+  </section>
+  <footer class="cfoot" aria-label="Console footer">
+    <a href="https://agentgrid.site/docs" target="_blank" rel="noopener">Support</a>
+    <a href="/status" target="_blank" rel="noopener">System status</a>
+    <a href="/docs" target="_blank" rel="noopener">API reference</a>
+    <a href="/changelog" target="_blank" rel="noopener">Changelog</a>
+    <a href="https://agentgrid.site/cookies" target="_blank" rel="noopener">Cookie policy</a>
+    <button type="button" class="ck-pref" data-cookie-settings><span class="ck-sw" aria-hidden="true"></span>Cookie preferences</button>
+    <span class="cfoot-c">© 2026 Agentgrid</span>
+  </footer>
+</main>
+</div>
+<dialog id="pal" aria-label="Search or jump">
+  <input id="pal-q" aria-label="Search, or jump to a section" type="search" placeholder="Go to, do, or paste an order id…" autocomplete="off" spellcheck="false" aria-controls="pal-list" aria-activedescendant="">
+  <ul id="pal-list" role="listbox"></ul>
+  <p class="muted pal-foot"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> choose · <kbd>Esc</kbd> close · <kbd>g</kbd> then a letter jumps · <kbd>/</kbd> filters the list</p>
+</dialog>
+
+<dialog id="onb" aria-labelledby="onb-title">
+  <div class="onb-head"><span><b>Welcome to Agentgrid</b> · a few questions to set up your console</span><span class="onb-progress" id="onb-progress" aria-live="polite"></span></div>
+  <div class="onb-body">
+    <div class="trail" id="onb-trail" aria-label="Your answers so far"></div>
+    <section class="q" id="onb-q">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--accent)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg>
+      <h1 id="onb-title">Loading…</h1>
+    </section>
+  </div>
+</dialog>
+
+<aside id="ai" class="ai" aria-label="Ask AI" hidden>
+  <div class="ai-head">
+    <div><b><svg class="tb-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>Ask AI</b><span class="muted">Answers from your shop's own books. It only reads.</span></div>
+    <button type="button" id="ai-new" class="tb-icon" aria-label="Start a new conversation" title="New conversation"><svg class="tb-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+    <button type="button" id="ai-close" class="tb-icon" aria-label="Close Ask AI"><svg class="tb-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+  </div>
+  <div class="ai-log" id="ai-log" aria-live="polite">
+    <div class="ai-hello" id="ai-hello">
+      <span class="ai-orb" aria-hidden="true"></span>
+      <p><b>Ask about your shop</b>Takings, failed payments, overdue invoices, what is waiting on you. Changes are always made by a person, here in the console.</p>
+      <div class="ai-chips" id="ai-chips">
+        <button type="button">How much did we take this week?</button>
+        <button type="button">What needs my attention?</button>
+        <button type="button">Why did my last order fail?</button>
+        <button type="button">Which invoices are overdue?</button>
+      </div>
+    </div>
+  </div>
+  <form class="ai-form" id="ai-form" data-no-submit novalidate>
+    <textarea id="ai-q" rows="2" maxlength="300" placeholder="Ask a question…" aria-label="Your question"></textarea>
+    <button type="submit" class="primary" aria-label="Send"><svg class="tb-ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg></button>
+  </form>
+</aside>
+<script src="/console.js"></script>
+<script src="/console-nav.js"></script>
+<script src="/console-account.js"></script>
+<script src="/onboarding.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+# Production override (ADR-095), used on top of docker-compose.yml by deploy/aws/deploy.sh:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file agentgrid.env up -d --no-build
+# The images are built on the deploy machine for ARM and loaded on the server, so nothing builds
+# there and no registry is needed. Web traffic arrives through the Cloudflare tunnel; every port
+# stays on 127.0.0.1. All addresses and secrets come from the env file, so a change of domain,
+# server or provider is a change of settings, not of code.
+
+x-run: &run
+  restart: unless-stopped
+  pull_policy: never
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+services:
+  switch:
+    <<: *run
+    image: agentgrid/switchd:${AG_TAG:-latest}
+    build: !reset null
+  backoffice:
+    <<: *run
+    image: agentgrid/backofficed:${AG_TAG:-latest}
+    build: !reset null
+  psp-alpha:
+    <<: *run
+    image: agentgrid/pspd:${AG_TAG:-latest}
+    build: !reset null
+  # The banks keep their ledgers on a volume (ADR-105), so a deploy does not reset balances.
+  bank-a:
+    <<: *run
+    image: agentgrid/bankd:${AG_TAG:-latest}
+    build: !reset null
+    environment: { BANK_JOURNAL: /data/bank.journal }
+    volumes: ["bank-a-data:/data"]
+  bank-b:
+    <<: *run
+    image: agentgrid/bankd:${AG_TAG:-latest}
+    build: !reset null
+    environment: { BANK_JOURNAL: /data/bank.journal }
+    volumes: ["bank-b-data:/data"]
+  agentd:
+    <<: *run
+    image: agentgrid/agentd:${AG_TAG:-latest}
+    build: !reset null
+  foreign-bank:
+    <<: *run
+    image: agentgrid/foreignbankd:${AG_TAG:-latest}
+    build: !reset null
+  postgres:
+    restart: unless-stopped
+  redpanda:
+    restart: unless-stopped
+
+  # Cloudflare Tunnel: connects out to Cloudflare, which routes app.<domain> to psp-alpha:9000 and
+  # ops.<domain> to backoffice:8090 (set in the tunnel's own configuration). No inbound port.
+  cloudflared:
+    image: cloudflare/cloudflared:2024.12.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in the env file}"
+    restart: unless-stopped
+    depends_on: [psp-alpha, backoffice]
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+volumes:
+  bank-a-data:
+  bank-b-data:

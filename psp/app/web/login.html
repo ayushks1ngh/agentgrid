@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Sign in · Agentgrid</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/page.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); min-height: 100vh; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  a { color: var(--accent); }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); font-size: 13px; }
+
+  .shell { min-height: 100vh; display: grid; grid-template-columns: minmax(320px, 5fr) 6fr; }
+  .side { position: relative; isolation: isolate; overflow: hidden; color: #eceef1; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; color-scheme: dark;
+    background: radial-gradient(760px 460px at 0% 0%, rgba(47, 191, 113, .16), transparent 70%), radial-gradient(640px 420px at 100% 0%, rgba(3, 153, 77, .09), transparent 70%), radial-gradient(560px 380px at 100% 100%, rgba(47, 191, 113, .06), transparent 70%), #08090b; border-right: 1px solid rgba(255, 255, 255, .08); }
+  .side::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background-image: linear-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px);
+    background-size: 56px 56px; background-position: -1px -1px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 30% 30%, #000 30%, transparent 75%); mask-image: radial-gradient(ellipse 80% 60% at 30% 30%, #000 30%, transparent 75%); }
+  .side a { color: inherit; text-decoration: none; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -.02em; }
+  .logo { display: block; width: 30px; height: 30px; flex: none; }
+  .side h2 { font-size: 34px; line-height: 1.05; letter-spacing: -.04em; font-weight: 600; margin: 0 0 16px; max-width: 14ch; }
+  .side p { margin: 0; color: #9aa0a9; max-width: 38ch; }
+  .steps { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 14px; }
+  .steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; color: #eceef1; }
+  .steps b { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(94, 234, 157, .12); border: 1px solid rgba(94, 234, 157, .3); color: #5eea9d; font: 500 12px/1 var(--font-mono); }
+  .side small { color: #6b717b; font: 12px/1.5 var(--font-mono); }
+
+  .main { display: grid; place-items: center; padding: 32px 20px; position: relative; isolation: isolate; }
+  .main::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(520px 360px at 50% 40%, var(--glow), transparent 70%), radial-gradient(420px 300px at 100% 0%, var(--glow-2), transparent 70%); }
+  .theme-toggle { position: absolute; top: 16px; right: 16px; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; font-size: 18px; background: transparent; color: var(--muted); border: 1px solid var(--line); cursor: pointer; }
+  .theme-toggle:hover { color: var(--ink); border-color: var(--color-border-emphasized); }
+  .card { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--color-border-emphasized); border-radius: var(--radius); box-shadow: var(--shadow); padding: 28px; }
+  .card h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; letter-spacing: -.03em; }
+  .card .lead { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; margin-bottom: 22px; }
+  .tabs button { border: 0; background: transparent; color: var(--muted); border-radius: 999px; padding: 9px 12px; font-weight: 500; min-height: 40px; }
+  .tabs button[aria-selected=true] { background: var(--card); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-low), inset 0 0 0 1px var(--line); }
+  form { display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--muted); min-width: 0; }
+  input { font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 11px 12px; min-height: 48px; min-width: 0; transition: border-color .15s, box-shadow .15s, background .15s; }
+  input:hover { border-color: var(--color-border-emphasized); }
+  input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--card); }
+  input[aria-invalid=true] { border-color: var(--bad); }
+  .pw { position: relative; display: grid; }
+  .pw input { padding-right: 64px; }
+  .pw button { position: absolute; right: 6px; top: 6px; min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); font: 500 12px/1 var(--font-mono); border-radius: 8px; }
+  .pw button:hover { color: var(--ink); }
+  button { font: inherit; cursor: pointer; }
+  /* the landing's solid button: ink on the canvas, white in dark and near-black in light */
+  button.primary { font-weight: 500; border-radius: var(--radius-sm); border: 1px solid var(--ink); min-height: 48px; padding: 12px 16px; color: var(--bg); background: var(--ink); box-shadow: var(--shadow-low); display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background .15s, transform .08s; }
+  button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 88%, var(--bg)); }
+  button.primary:active:not(:disabled) { transform: translateY(1px); }
+  button.ghost { border: 1px solid var(--color-border-emphasized); background: color-mix(in srgb, var(--ink) 2%, var(--card)); color: var(--ink); border-radius: var(--radius-sm); min-height: 44px; padding: 8px 14px; font-weight: 500; }
+  button.ghost:hover { background: color-mix(in srgb, var(--ink) 6%, var(--card)); border-color: color-mix(in srgb, var(--ink) 24%, transparent); }
+  button.link { border: 0; background: none; color: var(--accent); padding: 4px 0; font-size: 14px; text-align: left; min-height: 32px; }
+  button:disabled { opacity: .6; cursor: default; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: sp .7s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .msg { margin: 0; font-size: 14px; color: var(--bad); }
+  .msg:empty { display: none; }
+  .msg:not(:empty) { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bad-bg); }
+  .msg.info { color: var(--ink); background: var(--accent-soft); }
+  .code { letter-spacing: .35em; text-align: center; font-family: var(--font-mono); font-size: 24px; font-variant-numeric: tabular-nums; font-weight: 500; }
+  .code.rec { letter-spacing: .1em; font-size: 18px; text-transform: uppercase; }
+  /* Six boxes for the code: one real input lies over them (paste, autofill and phones' code suggestions keep working) */
+  .otp { position: relative; display: block; }
+  .otp input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 1; cursor: text; }
+  .otp-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .otp-boxes i { display: grid; place-items: center; height: 58px; font-style: normal; font-family: var(--font-mono); font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--raised); border: 1px solid var(--color-border-emphasized); border-radius: 12px; transition: border-color .15s, box-shadow .15s, background .15s; }
+  .otp-boxes i.full { background: var(--card); }
+  .otp-boxes i.now { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--card); }
+  .otp-boxes i.now:empty::after { content: ""; width: 2px; height: 26px; background: var(--accent); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .otp input[aria-invalid=true] + .otp-boxes i { border-color: var(--bad); }
+  .otp.rec input { position: static; opacity: 1; }
+  .otp.rec .otp-boxes { display: none; }
+  @media (max-width: 380px) { .otp-boxes { gap: 6px; } .otp-boxes i { height: 50px; font-size: 22px; } }
+  .qr { display: grid; justify-items: center; gap: 12px; padding: 16px; border: 1px dashed var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
+  .qr img { width: 200px; height: 200px; background: #fff; padding: 8px; border-radius: 12px; image-rendering: pixelated; }
+  .secret { font-family: var(--font-mono); font-size: 14px; word-break: break-word; text-align: center; user-select: all; }
+  .recs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 14px; list-style: none; border: 1px dashed var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); font-family: var(--font-mono); font-size: 15px; font-weight: 500; text-align: center; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink); font-weight: 500; }
+  .check input { min-height: 0; width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+  .gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-emphasized); background: color-mix(in srgb, var(--ink) 2%, var(--card)); color: var(--ink); font-weight: 500; text-decoration: none; transition: border-color .15s, background .15s; }
+  .gbtn:hover { background: color-mix(in srgb, var(--ink) 6%, var(--card)); border-color: color-mix(in srgb, var(--ink) 24%, transparent); }
+  .pkbtn { width: 100%; font: inherit; font-weight: 500; cursor: pointer; background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .pkbtn:hover { border-color: transparent; background: color-mix(in srgb, var(--ink) 88%, var(--bg)); }
+  .pkicon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line); }
+  .row2 { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+  .check.keep { font-size: 13.5px; font-weight: 500; color: var(--muted); align-items: center; }
+  .check.keep input { width: 18px; height: 18px; margin-top: 0; }
+  .ordiv { display: flex; align-items: center; gap: 10px; color: var(--muted); font: 11.5px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+  .ordiv::before, .ordiv::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .foot { margin-top: 18px; font-size: 12.5px; color: var(--muted); text-align: center; }
+  .pips { display: flex; gap: 6px; justify-content: center; margin-bottom: 18px; }
+  .pips i { width: 28px; height: 4px; border-radius: 4px; background: var(--line); }
+  .pips i.on { background: var(--accent); }
+
+  @media (max-width: 860px) {
+    .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .side { padding: 18px 20px; gap: 0; }
+    .side h2, .side p, .steps, .side small { display: none; }
+    .main { padding: 20px 14px 36px; place-items: start center; }
+    .theme-toggle { top: -56px; right: 14px; color: #eceef1; border-color: rgba(255, 255, 255, .14); }
+    .card { padding: 22px 18px; }
+    input { font-size: 16px; }
+  }
+  @media (pointer: coarse) { button { min-height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 0s !important; } }
+  .have-shop { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; }
+  .have-shop summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .have-shop[open] summary { margin-bottom: 10px; }
+  .have-shop > * + * { margin-top: 10px; }
+  .have-shop label { display: grid; gap: 6px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="brand" href="/"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--accent)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg>Agentgrid</a>
+    <div>
+      <h2>Your shop, behind two locks.</h2>
+      <p>Orders, refunds and API keys need two proofs that it is you. With a passkey, one tap gives both.</p>
+      <ol class="steps">
+        <li><b>1</b><span>A passkey: your fingerprint, face or screen lock</span></li>
+        <li><b>2</b><span>Or your password and a 6-digit code from your authenticator app</span></li>
+        <li><b>3</b><span>Ten recovery codes, in case the phone is lost</span></li>
+      </ol>
+    </div>
+    <small>Demo network: demo banks and shops, no real money moves.</small>
+  </aside>
+
+  <main class="main">
+
+    <section class="card" id="step-in" aria-labelledby="t-in">
+      <div class="tabs" role="tablist" aria-label="Sign in or create an account">
+        <button type="button" role="tab" id="tab-in" aria-selected="true" aria-controls="f-in">Sign in</button>
+        <button type="button" role="tab" id="tab-up" aria-selected="false" aria-controls="f-up">Create account</button>
+      </div>
+      <form id="f-in" novalidate>
+        <div><h1 id="t-in">Welcome back</h1><p class="lead">Sign in to your shop console.</p></div>
+        <button type="button" class="gbtn pkbtn hidden" id="pk-in"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h2"/><circle cx="17" cy="13" r="2.5"/><path d="M17 15.5V21l1.5-1.5L17 18"/></svg>Sign in with a passkey</button>
+        <a class="gbtn hidden" href="/auth/google/start"><svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google</a><div class="ordiv hidden">or with your email</div>
+        <label>Email<input id="in-email" type="email" autocomplete="username webauthn" inputmode="email" autocapitalize="none" spellcheck="false" required></label>
+        <label>Password<span class="pw"><input id="in-pw" type="password" autocomplete="current-password" required><button type="button" class="show" aria-controls="in-pw">Show</button></span></label>
+        <div class="row2"><label class="check keep"><input type="checkbox" class="keepbox" checked> Keep me signed in on this device</label><button type="button" class="link hidden" id="forgot">Forgot your password?</button></div>
+        <div class="msg" id="in-msg" role="alert"></div>
+        <button class="primary" type="submit">Continue</button>
+      </form>
+      <form id="f-up" class="hidden" novalidate>
+        <div><h1>Create your account</h1><p class="lead" id="up-lead">We make a sandbox shop for you: test payments, demo banks, no real money. API keys are made inside, on the console.</p></div>
+        <a class="gbtn hidden" href="/auth/google/start"><svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google</a><div class="ordiv hidden">or with your email</div>
+        <label>Email<input id="up-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required></label>
+        <label>Password<span class="pw"><input id="up-pw" type="password" autocomplete="new-password" minlength="10" required aria-describedby="up-hint"><button type="button" class="show" aria-controls="up-pw">Show</button></span><span class="muted" id="up-hint">At least 10 characters. A few random words is best.</span></label>
+        <details class="have-shop" id="up-have"><summary>Already have a shop id and API key?</summary>
+          <p class="muted">Join a shop the operator set up. Leave these empty to get a new sandbox shop.</p>
+          <label>Shop id<input id="up-shop" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <label>Shop API key<span class="pw"><input id="up-key" type="password" autocomplete="off"><button type="button" class="show" aria-controls="up-key">Show</button></span><span class="muted">Used once to check the shop. It is never saved here.</span></label>
+        </details>
+        <div class="msg" id="up-msg" role="alert"></div>
+        <button class="primary" type="submit">Continue</button>
+      </form>
+    </section>
+
+    <section class="card hidden" id="step-code" aria-labelledby="t-code">
+      <div class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i></div>
+      <form id="f-code" novalidate>
+        <div><h1 id="t-code">Enter your code</h1><p class="lead" id="code-lead">Open your authenticator app and type the 6-digit code for Agentgrid.</p></div>
+        <label><span id="code-label">6-digit code</span><span class="otp"><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required><div class="otp-boxes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></span></label>
+        <label class="check keep"><input type="checkbox" class="keepbox" checked> Keep me signed in on this device for 30 days</label>
+        <div class="msg" id="code-msg" role="alert"></div>
+        <button class="primary" type="submit">Sign in</button>
+        <button type="button" class="ghost hidden" id="use-pk">Use a passkey</button>
+        <button type="button" class="link" id="use-rec">Use a recovery code instead</button>
+        <button type="button" class="link" id="code-back">Start again</button>
+      </form>
+    </section>
+
+    <section class="card hidden" id="step-join" aria-labelledby="t-join">
+      <form id="f-join" novalidate>
+        <div><h1 id="t-join">Join your team</h1><p class="lead">You were invited to a shop as <b id="jn-email"></b>. Choose a password; next you will set up an authenticator app.</p></div>
+        <label>Password<span class="pw"><input id="jn-pw" type="password" autocomplete="new-password" minlength="10" required><button type="button" class="show" aria-controls="jn-pw">Show</button></span><span class="muted">At least 10 characters.</span></label>
+        <div class="msg" id="jn-msg" role="alert"></div>
+        <button class="primary" type="submit">Continue</button>
+      </form>
+    </section>
+
+    <section class="card hidden" id="step-forgot" aria-labelledby="t-forgot">
+      <form id="f-forgot" novalidate>
+        <div><h1 id="t-forgot">Reset your password</h1><p class="lead">We will email a link to the address on your account, if it is confirmed. You will also need your authenticator app or a recovery code.</p></div>
+        <label>Email<input id="fg-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required></label>
+        <div class="msg" id="fg-msg" role="alert"></div>
+        <button class="primary" type="submit">Send the link</button>
+        <button type="button" class="link" id="fg-back">Back to sign in</button>
+      </form>
+    </section>
+
+    <section class="card hidden" id="step-reset" aria-labelledby="t-reset">
+      <form id="f-reset" novalidate>
+        <div><h1 id="t-reset">Choose a new password</h1><p class="lead">Every browser signed in to this account will be signed out.</p></div>
+        <label>New password<span class="pw"><input id="rs-pw" type="password" autocomplete="new-password" minlength="10" required><button type="button" class="show" aria-controls="rs-pw">Show</button></span><span class="muted">At least 10 characters.</span></label>
+        <label>Code from your authenticator app, or a recovery code<input id="rs-code" autocomplete="one-time-code" maxlength="11" required></label>
+        <div class="msg" id="rs-msg" role="alert"></div>
+        <button class="primary" type="submit">Set the new password</button>
+      </form>
+    </section>
+
+    <section class="card hidden" id="step-gup" aria-labelledby="t-gup">
+      <form id="f-gup" novalidate>
+        <div><h1 id="t-gup">Create your account</h1><p class="lead" id="gup-lead">Signed in with Google as <b id="gup-email"></b>. We make a sandbox shop for you; next you will set up an authenticator.</p></div>
+        <details class="have-shop" id="gup-have"><summary>Already have a shop id and API key?</summary>
+          <p class="muted">Join a shop the operator set up. Leave these empty to get a new sandbox shop.</p>
+          <label>Shop id<input id="gup-shop" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <label>Shop API key<span class="pw"><input id="gup-key" type="password" autocomplete="off"><button type="button" class="show" aria-controls="gup-key">Show</button></span><span class="muted">Used once to check the shop. It is never saved here.</span></label>
+        </details>
+        <div class="msg" id="gup-msg" role="alert"></div>
+        <button class="primary" type="submit">Continue</button>
+        <button type="button" class="link" id="gup-back">Start again</button>
+      </form>
+    </section>
+
+    <section class="card hidden" id="step-enrol" aria-labelledby="t-enrol">
+      <div class="pips" aria-hidden="true"><i class="on"></i><i></i></div>
+      <form id="f-enrol" novalidate>
+        <div><h1 id="t-enrol">Set up your authenticator</h1><p class="lead">Scan this with Google Authenticator, Authy, 1Password or any authenticator app, then type the code it shows.</p></div>
+        <div class="qr"><img id="qr" alt="QR code to add Agentgrid to your authenticator app" width="200" height="200"><div class="muted">Can't scan? Type this key in:</div><div class="secret" id="secret"></div></div>
+        <label>6-digit code<span class="otp"><input id="enrol-code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required><div class="otp-boxes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></span></label>
+        <div class="msg" id="enrol-msg" role="alert"></div>
+        <button class="primary" type="submit">Turn on</button>
+      </form>
+    </section>
+
+    <section class="card hidden" id="step-pk" aria-labelledby="t-pk">
+      <div style="display:grid;gap:14px">
+        <div class="pkicon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h2"/><circle cx="17" cy="13" r="2.5"/><path d="M17 15.5V21l1.5-1.5L17 18"/></svg></div>
+        <div><h1 id="t-pk">Sign in with one tap next time</h1><p class="lead">Create a passkey and next time you just use your fingerprint, face or screen lock. No password, no code. It is saved in Google Password Manager, iCloud Keychain or Windows Hello and works on your other devices too.</p></div>
+        <div class="msg" id="pk-msg" role="alert"></div>
+        <button class="primary" type="button" id="pk-make">Create a passkey</button>
+        <button type="button" class="link" id="pk-skip">Not now</button>
+      </div>
+    </section>
+
+    <section class="card hidden" id="step-rec" aria-labelledby="t-rec">
+      <div class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i></div>
+      <div style="display:grid;gap:14px">
+        <div><h1 id="t-rec">Keep these recovery codes</h1><p class="lead">If you lose your phone, each code signs you in once. They are shown only now and are not stored anywhere readable.</p></div>
+        <ul class="recs" id="recs"></ul>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="rec-copy">Copy</button><button type="button" class="ghost" id="rec-dl">Download</button></div>
+        <label class="check"><input type="checkbox" id="rec-ok"> I have saved these somewhere safe</label>
+        <button class="primary" id="rec-go" disabled>Open my console</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/login.js"></script>
+</body>
+</html>

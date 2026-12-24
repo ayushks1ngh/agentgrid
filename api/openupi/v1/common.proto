@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package openupi.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/ayushks1ngh/npci/api/gen/openupi/v1;openupiv1";
+
+// Header is carried by every message between participants.
+// The pair (txn_id, msg_id) is the idempotency key at the switch, PSP and bank.
+message Header {
+  // Contract version, for example "v1". Every message carries it (ADR-001).
+  string api_version = 1;
+  // 32 hex characters. Embeds the cell (shard key). See ADR-011.
+  string txn_id = 2;
+  // Unique per message within a transaction. A retry reuses the same value.
+  string msg_id = 3;
+  // Participant that sent this message, as registered in participant-registry.
+  string participant_id = 4;
+  // Sender's clock. Used for the replay-protection window.
+  google.protobuf.Timestamp sent_at = 5;
+}
+
+// Amount is an integer number of minor units, never a float.
+message Amount {
+  // Minor units, for example paise for INR.
+  int64 minor_units = 1;
+  // ISO 4217 code, for example "INR".
+  string currency = 2;
+}
+
+// ResponseCode is the response-code catalogue. Codes are stable once released.
+enum ResponseCode {
+  RESPONSE_CODE_UNSPECIFIED = 0;
+  RESPONSE_CODE_OK = 1;
+  RESPONSE_CODE_INVALID_VPA = 2;
+  RESPONSE_CODE_INSUFFICIENT_FUNDS = 3;
+  RESPONSE_CODE_LIMIT_EXCEEDED = 4;
+  RESPONSE_CODE_RISK_DECLINED = 5;
+  RESPONSE_CODE_WRONG_PIN = 6;
+  RESPONSE_CODE_PIN_ATTEMPTS_EXCEEDED = 7;
+  RESPONSE_CODE_ACCOUNT_BLOCKED = 8;
+  RESPONSE_CODE_BANK_UNAVAILABLE = 9;
+  // The outcome is unknown. Not an error. See TXN_STATE_DEEMED.
+  RESPONSE_CODE_DEEMED = 10;
+  // The same (txn_id, msg_id) was already processed. The stored result is returned.
+  RESPONSE_CODE_DUPLICATE = 11;
+  RESPONSE_CODE_SIGNATURE_INVALID = 12;
+  RESPONSE_CODE_REPLAY_REJECTED = 13;
+  RESPONSE_CODE_UNSUPPORTED_VERSION = 14;
+  RESPONSE_CODE_INTERNAL = 15;
+  // The bank fenced this transaction while resolving it, so a late request is refused.
+  RESPONSE_CODE_TXN_CANCELLED = 16;
+  // Collect: the request passed its expiry before the payer answered.
+  RESPONSE_CODE_COLLECT_EXPIRED = 17;
+  // Collect: the payer declined the request.
+  RESPONSE_CODE_COLLECT_DECLINED = 18;
+  // Collect: the request is no longer waiting for an answer.
+  RESPONSE_CODE_COLLECT_NOT_PENDING = 19;
+  // Mandate: unknown, not yet valid, expired, revoked, not active, or not the
+  // mandate for this account or payee.
+  RESPONSE_CODE_MANDATE_INVALID = 20;
+  // Mandate: the amount is above the cap the payer authorised.
+  RESPONSE_CODE_MANDATE_LIMIT_EXCEEDED = 21;
+  // Mandate: another debit under it is too recent for its frequency.
+  RESPONSE_CODE_MANDATE_TOO_SOON = 22;
+  // Mandate: the request is no longer waiting for an answer.
+  RESPONSE_CODE_MANDATE_NOT_PENDING = 23;
+}
+
+// TxnState mirrors the transaction state machine (ADR-012).
+enum TxnState {
+  TXN_STATE_UNSPECIFIED = 0;
+  TXN_STATE_INITIATED = 1;
+  TXN_STATE_VALIDATED = 2;
+  TXN_STATE_DEBIT_HELD = 3;
+  TXN_STATE_CREDIT_SENT = 4;
+  TXN_STATE_CAPTURED = 5;
+  TXN_STATE_SUCCESS = 6;
+  TXN_STATE_DECLINED = 7;
+  TXN_STATE_FAILED = 8;
+  // Outcome unknown. Left only through CheckTxn or T+1 reconciliation.
+  TXN_STATE_DEEMED = 9;
+  TXN_STATE_REVERSAL_PENDING = 10;
+  TXN_STATE_REVERSING = 11;
+  TXN_STATE_REVERSED = 12;
+}

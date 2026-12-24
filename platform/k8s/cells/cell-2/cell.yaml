@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: switch }
+spec:
+  template:
+    spec:
+      containers:
+        - name: switch
+          env:
+            - { name: SWITCH_CELL, value: "2" }
+            - { name: SWITCH_ID, value: switch-2 }
+            - { name: SIGN_PARTICIPANT, value: switch-2 }
+            - { name: SIGN_KEY_ID, value: switch-2-1 }
+            - { name: POSTGRES_URL, valueFrom: { secretKeyRef: { name: db-url-2, key: url } } }
+      volumes:
+        - { name: identity, secret: { secretName: identity-switch-2, defaultMode: 0440 } }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: backup }
+spec:
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: backup
+              env:
+                - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: db-url-2, key: url } } }

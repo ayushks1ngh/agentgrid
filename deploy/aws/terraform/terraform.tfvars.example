@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored), or let `make aws-up` write it from credentials/.env.
+ssh_allowed_cidrs  = ["203.0.113.7/32"] # your IP; `curl -s https://checkip.amazonaws.com`
+alert_email        = "you@example.com"
+# instance_type    = "t4g.small"
+# budget_monthly_usd = 20
+
+# Database backups in S3 (ADR-100). Bucket names are global: add something unique.
+# backup_bucket = "agentgrid-backups-example123"

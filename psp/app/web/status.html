@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Status · Agentgrid</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="description" content="Whether Agentgrid checkout, payments, webhooks and test mode are working now.">
+<script src="/page.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<style>
+    * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body); padding: 24px 16px 48px; }
+  a { color: var(--accent); }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .brand { display: inline-flex; gap: 10px; align-items: center; font-weight: 700; color: var(--ink); text-decoration: none; margin-bottom: 18px; }
+  .logo { display: block; width: 28px; height: 28px; flex: none; }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.02em; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 18px 20px; margin-top: 14px; }
+  .banner { display: flex; gap: 12px; align-items: center; font-size: 18px; font-weight: 700; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--muted); }
+  .operational .dot, .dot.operational { background: var(--ok); } .degraded .dot, .dot.degraded { background: var(--wait); } .outage .dot, .dot.outage { background: var(--bad); }
+  .parts { list-style: none; margin: 0; padding: 0; }
+  .parts li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .parts li:first-child { border-top: 0; }
+  .parts .name { font-weight: 600; flex: 1; }
+  .state { font-size: 13px; font-weight: 600; text-transform: capitalize; }
+  .operational .state { color: var(--ok); } .degraded .state { color: var(--wait); } .outage .state { color: var(--bad); }
+  .msg { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="brand" href="/"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--accent)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg>Agentgrid</a>
+  <h1>System status</h1>
+  <p class="muted">Checked <span id="at">just now</span>. This page refreshes every 30 seconds. <a href="/changelog">Changelog</a></p>
+  <section class="card" id="overall" aria-live="polite"><div class="banner"><span class="dot"></span><span id="overall-text">Checking…</span></div></section>
+  <section class="card" aria-labelledby="parts-h"><h2 id="parts-h" class="muted" style="margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em">Parts</h2><ul class="parts" id="parts"></ul></section>
+</div>
+<p class="muted" style="text-align:center;margin-top:16px">Demo network · no real money moves</p>
+<script src="/status.js"></script>
+</body>
+</html>

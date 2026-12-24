@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Pay</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/page.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<style>
+:root{font-family:var(--font-body)}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);padding:16px;font:15px/1.5 inherit}
+/* Embedded by /sdk/pay.js (ADR-065): over the shop's page, or inside it. */
+.modal body{background:rgba(12,14,25,.55)}
+.inline body{min-height:0;display:block;padding:0;background:transparent}
+.inline .card{width:100%;box-shadow:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:0;width:min(420px,100%);box-shadow:var(--shadow);overflow:hidden}
+.card>*{margin-left:22px;margin-right:22px}
+.card>p:only-child{padding:22px 0;margin:0 22px}
+.top{margin:0!important;padding:12px 22px;display:flex;align-items:center;gap:8px;background:var(--raised);border-bottom:1px solid var(--line);font-size:.8rem;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.logo{display:block;width:22px;height:22px;flex:none}
+.top .lock{margin-left:auto;font-weight:500}
+.top .lang{margin-left:auto;width:auto;min-height:0;padding:2px 6px;font-size:.8rem;border-radius:8px;background:var(--card)}
+.head{text-align:center;padding:22px 0 6px}
+h1{font-size:1rem;margin:0;font-weight:600;color:var(--muted);overflow-wrap:anywhere}
+.amt{font-size:2.4rem;font-weight:700;margin:2px 0 0;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2}
+h2{font-size:1rem;margin:0 0 2px;outline:none;font-weight:650}
+.sum{margin-top:14px;margin-bottom:0;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--raised);padding:4px 14px;font-size:.88rem}
+.sum div{display:flex;justify-content:space-between;gap:12px;padding:8px 0}
+.sum div+div{border-top:1px solid var(--line)}
+.sum span:first-child{color:var(--muted)}.sum span:last-child{font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
+form{margin-top:6px;margin-bottom:0}
+label{display:grid;gap:6px;font-size:.82rem;font-weight:500;color:var(--muted);margin-top:14px}
+input,button,.btn{width:100%;padding:11px 12px;font:inherit;font-size:1rem;border-radius:var(--radius-sm);border:1px solid var(--line);color:var(--ink);background:var(--raised);min-height:48px;transition:border-color .15s,box-shadow .15s,background .15s,transform .08s}
+input:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent);background:var(--card)}
+input::placeholder{color:color-mix(in srgb,var(--muted) 70%,transparent)}
+button,.btn{cursor:pointer;font-weight:500;background:var(--card)}
+button.primary,.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--btn-ink,#fff);border:0;margin-top:16px;font-weight:600;text-align:center;text-decoration:none;display:block;box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%,transparent);line-height:1.5}
+@media (prefers-color-scheme:dark){button.primary,.btn.primary{color:var(--btn-ink,var(--accent-ink))}}
+.branded{--accent-soft:color-mix(in srgb,var(--accent) 16%,var(--card))}
+.help{margin-top:14px}.help label{margin-top:0}.help button{margin-top:8px}
+.help-a{white-space:pre-wrap;font-size:.9rem;padding:10px 12px;border-radius:var(--radius-sm);background:var(--raised);border:1px solid var(--line)}
+.receipt{margin-top:12px;padding:12px 14px;border:1px dashed var(--line);border-radius:var(--radius-sm);font-size:.9rem}
+.receipt p{margin:0}.receipt p+p{margin-top:6px}
+.brandlogo{display:block;max-width:160px;max-height:44px;margin:0 auto 10px;object-fit:contain}
+button.primary:hover:not(:disabled),.btn.primary:hover{filter:brightness(1.06)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.55;cursor:default;box-shadow:none}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.msg{margin-top:14px;margin-bottom:0;padding:12px 14px;border-radius:var(--radius-sm);display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:start}
+.msg::before{content:"";grid-row:1/3;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.95rem;background:color-mix(in srgb,currentColor 16%,transparent)}
+.msg>*{grid-column:2}
+.msg.ok::before{content:"\2713"}.msg.bad::before{content:"!"}.msg.wait::before{content:"\2026"}.msg.info::before{content:"\21BA"}
+.msg:not(.ok):not(.bad):not(.wait):not(.info){background:var(--accent-soft);color:var(--accent)}
+.msg:not(.ok):not(.bad):not(.wait):not(.info)::before{content:var(--sym,"\20B9")}
+.msg.wait::before{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.4}}
+.ok{background:var(--ok-bg);color:var(--ok)}.bad{background:var(--bad-bg);color:var(--bad)}.wait{background:var(--wait-bg);color:var(--wait)}.info{background:var(--info-bg);color:var(--info)}
+.msg p{margin:0;font-size:.88rem}.msg h2{color:inherit;margin:0}
+.muted{color:var(--muted);font-size:.85rem}
+.timer{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:16px!important;margin-bottom:0;padding:6px 12px;width:fit-content;max-width:calc(100% - 44px);border-radius:999px;background:var(--raised);border:1px solid var(--line);color:var(--muted);font-size:.85rem}
+.timer span{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.card>.muted:last-child,.card>p.muted{text-align:center}
+.card>:last-child{margin-bottom:22px}
+@media (max-width:520px){input{font-size:16px}.amt{font-size:2.1rem}}
+@media (pointer:coarse){input,button,.btn{min-height:44px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.demo-foot{margin:14px 0 0;font-size:.78rem;color:var(--muted);text-align:center}.demo-foot b{color:var(--accent);font-weight:650}
+body{grid-template-rows:auto auto;align-content:center;justify-items:center}
+.testbar{margin:0!important;padding:10px 22px;background:var(--wait-bg);color:var(--wait);font-size:.82rem;border-bottom:1px solid var(--line)}
+.testbar code{font-size:.8rem}
+.scan{margin-top:14px}
+.scan .app{margin-top:0}
+.qr{margin-top:12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--raised);padding:10px 14px}
+.qr summary{cursor:pointer;font-weight:600;font-size:.9rem;min-height:28px;display:flex;align-items:center}
+.qr img{display:block;margin:12px auto 8px;width:200px;height:200px;background:#fff;padding:8px;border-radius:12px;image-rendering:pixelated}
+.qr p{margin:0 0 4px;text-align:center}
+.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin-top:16px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+@media (pointer:fine){.scan .app{display:none}.qr{margin-top:0}}
+@media (pointer:coarse){.top .lang{min-height:40px;padding:4px 10px}.qr summary{min-height:44px}}
+</style></head>
+<body>
+<div class="card" id="c" aria-live="polite"><p>Loading…</p></div>
+<p class="demo-foot"><b id="demo-name">Demo network</b> · <span id="demo-text">no real money moves</span></p>
+<script src="/i18n.js"></script>
+<script src="/checkoutlib.js"></script>
+<script src="/device.js"></script>
+<script src="/checkout.js"></script></body></html>

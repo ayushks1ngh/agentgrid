@@ -1,0 +1,19 @@
+# Overrides for `make load`: many accounts instead of two, and no risk rules, so
+# the numbers measure the payment path and not the burst rule. Generated account
+# lists come from `go run ./psp/cmd/loadgen -gen N` (see the Makefile).
+services:
+  switch:
+    environment:
+      SWITCH_VPAS: "${LOAD_VPAS}"
+      RISK_RULES_PATH: ""
+      # LOAD_AUDIT_PATH= (empty) turns the audit ledger off, to measure its cost.
+      AUDIT_PATH: "${LOAD_AUDIT_PATH-/data/audit.log}"
+      # LOAD_AUDIT_STORE=postgres keeps the chain in the cell database instead of a file.
+      AUDIT_STORE: "${LOAD_AUDIT_STORE-file}"
+      RISK_COUNTER: "${LOAD_RISK_COUNTER-memory}"
+  bank-a:
+    environment:
+      BANK_ACCOUNTS: "${LOAD_BANK_A}"
+  bank-b:
+    environment:
+      BANK_ACCOUNTS: "${LOAD_BANK_B}"

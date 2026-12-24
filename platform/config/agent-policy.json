@@ -1,0 +1,10 @@
+{
+  "agents": [
+    {
+      "id": "txn-explainer",
+      "tokenSha256": "REPLACE: output of `printf %s \"$TOKEN\" | sha256sum`",
+      "level": 1,
+      "tools": ["get_transaction", "list_transactions", "get_transaction_timeline", "explain_transaction", "list_exceptions", "list_disputes", "get_dispute", "ask"]
+    }
+  ]
+}

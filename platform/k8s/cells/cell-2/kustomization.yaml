@@ -1,0 +1,11 @@
+# Cell 2: the cell template with this cell's number, names and secrets.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../cell]
+nameSuffix: "-2"
+labels:
+  - pairs: { openupi/cell: "2" }
+    includeSelectors: true
+    includeTemplates: true
+patches:
+  - path: cell.yaml

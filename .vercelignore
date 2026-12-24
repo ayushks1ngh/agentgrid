@@ -1,0 +1,8 @@
+# Vercel uploads only the landing page (site/, the project's Root Directory). Everything else,
+# above all the git-ignored credentials/, stays on this machine. An allow-list, so new folders
+# are left out by default.
+/*
+!/site
+/site/.vercel
+/site/.env*
+/site/README.md

@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: psp-alpha
+  labels: { app.kubernetes.io/name: psp-alpha, app.kubernetes.io/part-of: openupi-app, openupi/role: psp }
+spec:
+  replicas: 1
+  # One writer to the gateway's database: a rolling update would run the old and the new pod
+  # side by side and let both save orders. Recreate stops the old pod first (ADR-032).
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: psp-alpha }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: psp-alpha, app.kubernetes.io/part-of: openupi-app, openupi/role: psp }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: psp-alpha
+          image: openupi/psp:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: participant, containerPort: 9000 } # mutual TLS and signed: switches and the back office
+            - { name: ui, containerPort: 9001 }          # the payer page and API, plain, for the ingress
+            - { name: metrics, containerPort: 9464 }
+          env:
+            - { name: PSP_ID, value: "psp-alpha" }
+            - { name: PSP_ADDR, value: ":9000" }
+            - { name: METRICS_ADDR, value: ":9464" }
+            - { name: SWITCH_URL, value: "https://cellrouter:8080" }
+            - { name: SWITCH_CELLS, value: "1,2" }
+            - { name: PSP_USERS, value: "alice@alpha=Alice,bob@beta=Bob" }
+            - { name: PSP_UI_ADDR, value: ":9001" }
+            - { name: TLS_CERT_FILE, value: "/identity/tls.crt" }
+            - { name: TLS_KEY_FILE, value: "/identity/tls.key" }
+            - { name: TLS_CA_FILE, value: "/identity/ca.crt" }
+            - { name: SIGN_PARTICIPANT, value: "psp-alpha" }
+            - { name: SIGN_KEY_ID, value: "psp-alpha-1" }
+            - { name: SIGN_KEY_FILE, value: "/identity/sign.key" }
+            - { name: SIGN_KEYRING, value: "/sign/keyring.json" }
+            # The merchant gateway (ADR-032): shops from a Secret, orders in the PSP's own database.
+            - { name: MERCHANTS_FILE, value: "/merchants/merchants.json" }
+            # The address customers reach checkout and payment links at (the ingress host; see ingress.yaml).
+            - { name: GATEWAY_PUBLIC_URL, value: "https://pay.openupi.example" }
+            - { name: GATEWAY_POSTGRES_URL, valueFrom: { secretKeyRef: { name: db-url-psp, key: url } } }
+            # The back office's console reads a summary of the shops over the protocol port with this token.
+            - { name: GATEWAY_OPS_TOKEN, valueFrom: { secretKeyRef: { name: gateway-ops, key: token } } }
+          # A cold start can wait up to DB_CONNECT_TIMEOUT (2m) for its database or Temporal
+          # before it listens. Without this, the liveness probe below would kill it after
+          # about a minute for being "unhealthy" while it is only waiting.
+          startupProbe: { tcpSocket: { port: participant }, periodSeconds: 3, failureThreshold: 100 }
+          readinessProbe: { httpGet: { path: /, port: ui }, periodSeconds: 3, failureThreshold: 10 }
+          livenessProbe: { tcpSocket: { port: participant }, periodSeconds: 10, failureThreshold: 6, initialDelaySeconds: 10 }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: identity, mountPath: /identity, readOnly: true }
+            - { name: sign, mountPath: /sign, readOnly: true }
+            - { name: merchants, mountPath: /merchants, readOnly: true }
+      volumes:
+        - { name: merchants, secret: { secretName: psp-merchants, defaultMode: 0440 } }
+        - { name: identity, secret: { secretName: identity-psp-alpha, defaultMode: 0440 } }
+        - { name: sign, secret: { secretName: sign-keyring, defaultMode: 0440 } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: psp-alpha
+  labels: { app.kubernetes.io/name: psp-alpha }
+spec:
+  selector: { app.kubernetes.io/name: psp-alpha }
+  ports:
+    - { name: participant, port: 9000, targetPort: participant }
+    - { name: ui, port: 9001, targetPort: ui }

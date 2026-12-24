@@ -1,0 +1,7 @@
+{
+  "name": "openupi-browser-tests",
+  "private": true,
+  "description": "Every page in a real browser at phone and desktop width, in both themes (ADR-082).",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": { "@playwright/test": "1.65.0" }
+}

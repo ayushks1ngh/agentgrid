@@ -1,0 +1,49 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "WhoAmI",
+      "Effect": "Allow",
+      "Action": ["sts:GetCallerIdentity"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "EC2InMumbaiOnly",
+      "Effect": "Allow",
+      "Action": ["ec2:*"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "ap-south-1" } }
+    },
+    {
+      "Sid": "OnlySmallArmServers",
+      "Effect": "Deny",
+      "Action": ["ec2:RunInstances", "ec2:ModifyInstanceAttribute"],
+      "Resource": "arn:aws:ec2:*:*:instance/*",
+      "Condition": { "StringNotLike": { "ec2:InstanceType": ["t4g.nano", "t4g.micro", "t4g.small", "t4g.medium"] } }
+    },
+    {
+      "Sid": "NoCostlyNetworking",
+      "Effect": "Deny",
+      "Action": ["ec2:CreateNatGateway", "ec2:CreateTransitGateway", "ec2:CreateVpnGateway", "ec2:AllocateHosts", "ec2:PurchaseReservedInstancesOffering", "ec2:RequestSpotFleet", "ec2:CreateCapacityReservation"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "UbuntuImageLookup",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:GetParameters"],
+      "Resource": "arn:aws:ssm:ap-south-1::parameter/aws/service/canonical/*"
+    },
+    {
+      "Sid": "BudgetAlerts",
+      "Effect": "Allow",
+      "Action": ["budgets:ViewBudget", "budgets:ModifyBudget", "budgets:DescribeBudgetActionsForBudget", "budgets:ListTagsForResource", "budgets:TagResource", "budgets:UntagResource"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "BackupBucketOnly",
+      "Effect": "Allow",
+      "Action": ["s3:CreateBucket", "s3:DeleteBucket", "s3:ListBucket", "s3:ListBucketVersions", "s3:GetBucket*", "s3:PutBucket*", "s3:GetLifecycleConfiguration", "s3:PutLifecycleConfiguration", "s3:GetEncryptionConfiguration", "s3:PutEncryptionConfiguration", "s3:GetAccelerateConfiguration", "s3:GetReplicationConfiguration", "s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"],
+      "Resource": ["arn:aws:s3:::agentgrid-backups-*", "arn:aws:s3:::agentgrid-backups-*/*"]
+    }
+  ]
+}

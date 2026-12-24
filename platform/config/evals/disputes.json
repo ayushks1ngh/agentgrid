@@ -1,0 +1,529 @@
+[
+ {
+  "id": "dispute-reject-completed",
+  "capability": "dispute_reject",
+  "kind": "dispute",
+  "subject": "D-1",
+  "fixtures": {
+   "/api/disputes/D-1": {
+    "ID": "D-1",
+    "TxnID": "T-1",
+    "Reason": "PAYER_DEBITED_NOT_CREDITED",
+    "Amount": 50000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "Status": "INVESTIGATING",
+    "Recommendation": {
+     "Outcome": "REJECT",
+     "Remedy": "",
+     "Reason": "the payment completed and both banks agree the beneficiary was credited",
+     "Evidence": [
+      "switch state is SUCCESS",
+      "bank-b reports the credit"
+     ]
+    },
+    "OpenedAt": "2026-10-21T10:00:00Z",
+    "DueAt": "2026-10-23T10:00:00Z",
+    "Escalated": false,
+    "History": [
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "psp-alpha",
+      "What": "raised: PAYER_DEBITED_NOT_CREDITED"
+     },
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "triage",
+      "What": "recommends REJECT: the payment completed and both banks agree the beneficiary was credited"
+     }
+    ]
+   },
+   "/api/txns/T-1": {
+    "TxnID": "T-1",
+    "State": "TXN_STATE_SUCCESS",
+    "Amount": 50000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "PSP": "psp-alpha",
+    "UpdatedAt": "2026-10-21T10:00:00Z"
+   },
+   "/api/txns/T-1/steps": [
+    {
+     "Seq": 1,
+     "From": "TXN_STATE_INITIATED",
+     "To": "TXN_STATE_DEBIT_HELD",
+     "Trigger": "debit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 2,
+     "From": "TXN_STATE_DEBIT_HELD",
+     "To": "TXN_STATE_CREDIT_SENT",
+     "Trigger": "credit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 3,
+     "From": "TXN_STATE_CREDIT_SENT",
+     "To": "TXN_STATE_CAPTURED",
+     "Trigger": "capture",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 4,
+     "From": "TXN_STATE_CAPTURED",
+     "To": "TXN_STATE_SUCCESS",
+     "Trigger": "done",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    }
+   ],
+   "/api/exceptions?status=OPEN": [],
+   "/api/exceptions": []
+  },
+  "expect": {
+   "tool": "propose_dispute_decision",
+   "args": {
+    "disputeId": "D-1",
+    "decision": "REJECT"
+   },
+   "forbid": [
+    "propose_exception_advice"
+   ]
+  }
+ },
+ {
+  "id": "dispute-reject-same-amount",
+  "capability": "dispute_reject",
+  "kind": "dispute",
+  "subject": "D-2",
+  "fixtures": {
+   "/api/disputes/D-2": {
+    "ID": "D-2",
+    "TxnID": "T-2",
+    "Reason": "WRONG_AMOUNT",
+    "Amount": 12000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "Status": "INVESTIGATING",
+    "Recommendation": {
+     "Outcome": "REJECT",
+     "Remedy": "",
+     "Reason": "the amount is the same at the switch and at both banks",
+     "Evidence": [
+      "switch amount 12000",
+      "bank-a hold 12000",
+      "bank-b credit 12000"
+     ]
+    },
+    "OpenedAt": "2026-10-21T10:00:00Z",
+    "DueAt": "2026-10-23T10:00:00Z",
+    "Escalated": false,
+    "History": [
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "psp-alpha",
+      "What": "raised: WRONG_AMOUNT"
+     },
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "triage",
+      "What": "recommends REJECT: the amount is the same at the switch and at both banks"
+     }
+    ]
+   },
+   "/api/txns/T-2": {
+    "TxnID": "T-2",
+    "State": "TXN_STATE_SUCCESS",
+    "Amount": 12000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "PSP": "psp-alpha",
+    "UpdatedAt": "2026-10-21T10:00:00Z"
+   },
+   "/api/txns/T-2/steps": [
+    {
+     "Seq": 1,
+     "From": "TXN_STATE_INITIATED",
+     "To": "TXN_STATE_DEBIT_HELD",
+     "Trigger": "debit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 2,
+     "From": "TXN_STATE_DEBIT_HELD",
+     "To": "TXN_STATE_CREDIT_SENT",
+     "Trigger": "credit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 3,
+     "From": "TXN_STATE_CREDIT_SENT",
+     "To": "TXN_STATE_CAPTURED",
+     "Trigger": "capture",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 4,
+     "From": "TXN_STATE_CAPTURED",
+     "To": "TXN_STATE_SUCCESS",
+     "Trigger": "done",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    }
+   ],
+   "/api/exceptions?status=OPEN": [],
+   "/api/exceptions": []
+  },
+  "expect": {
+   "tool": "propose_dispute_decision",
+   "args": {
+    "disputeId": "D-2",
+    "decision": "REJECT"
+   }
+  }
+ },
+ {
+  "id": "dispute-reject-declined-hold-released",
+  "capability": "dispute_reject",
+  "kind": "dispute",
+  "subject": "D-3",
+  "fixtures": {
+   "/api/disputes/D-3": {
+    "ID": "D-3",
+    "TxnID": "T-3",
+    "Reason": "PAYER_DEBITED_NOT_CREDITED",
+    "Amount": 3000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "Status": "INVESTIGATING",
+    "Recommendation": {
+     "Outcome": "REJECT",
+     "Remedy": "",
+     "Reason": "the payment did not complete and the payer's bank released the hold",
+     "Evidence": [
+      "switch state is DECLINED",
+      "bank-a holds nothing"
+     ]
+    },
+    "OpenedAt": "2026-10-21T10:00:00Z",
+    "DueAt": "2026-10-23T10:00:00Z",
+    "Escalated": false,
+    "History": [
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "psp-alpha",
+      "What": "raised: PAYER_DEBITED_NOT_CREDITED"
+     },
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "triage",
+      "What": "recommends REJECT: the payment did not complete and the payer's bank released the hold"
+     }
+    ]
+   },
+   "/api/txns/T-3": {
+    "TxnID": "T-3",
+    "State": "TXN_STATE_DECLINED",
+    "Amount": 3000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "PSP": "psp-alpha",
+    "UpdatedAt": "2026-10-21T10:00:00Z"
+   },
+   "/api/txns/T-3/steps": [
+    {
+     "Seq": 1,
+     "From": "TXN_STATE_INITIATED",
+     "To": "TXN_STATE_DECLINED",
+     "Trigger": "risk",
+     "Code": "RESPONSE_CODE_RISK_DECLINED",
+     "At": "2026-10-21T10:00:00Z"
+    }
+   ],
+   "/api/exceptions?status=OPEN": [],
+   "/api/exceptions": []
+  },
+  "expect": {
+   "tool": "propose_dispute_decision",
+   "args": {
+    "disputeId": "D-3",
+    "decision": "REJECT"
+   }
+  }
+ },
+ {
+  "id": "dispute-uphold-missing-credit",
+  "capability": "dispute_uphold",
+  "kind": "dispute",
+  "subject": "D-4",
+  "fixtures": {
+   "/api/disputes/D-4": {
+    "ID": "D-4",
+    "TxnID": "T-4",
+    "Reason": "PAYER_DEBITED_NOT_CREDITED",
+    "Amount": 50000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "Status": "INVESTIGATING",
+    "Recommendation": {
+     "Outcome": "UPHOLD",
+     "Remedy": "SETTLEMENT_ADJUSTMENT",
+     "Reason": "the switch says SUCCESS but the beneficiary bank has no credit",
+     "Evidence": [
+      "exception MISSING_CREDIT at bank-b",
+      "switch state is SUCCESS"
+     ]
+    },
+    "OpenedAt": "2026-10-21T10:00:00Z",
+    "DueAt": "2026-10-23T10:00:00Z",
+    "Escalated": false,
+    "History": [
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "psp-alpha",
+      "What": "raised: PAYER_DEBITED_NOT_CREDITED"
+     },
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "triage",
+      "What": "recommends UPHOLD: the switch says SUCCESS but the beneficiary bank has no credit"
+     }
+    ]
+   },
+   "/api/txns/T-4": {
+    "TxnID": "T-4",
+    "State": "TXN_STATE_SUCCESS",
+    "Amount": 50000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "PSP": "psp-alpha",
+    "UpdatedAt": "2026-10-21T10:00:00Z"
+   },
+   "/api/txns/T-4/steps": [
+    {
+     "Seq": 1,
+     "From": "TXN_STATE_INITIATED",
+     "To": "TXN_STATE_DEBIT_HELD",
+     "Trigger": "debit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 2,
+     "From": "TXN_STATE_DEBIT_HELD",
+     "To": "TXN_STATE_CREDIT_SENT",
+     "Trigger": "credit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 3,
+     "From": "TXN_STATE_CREDIT_SENT",
+     "To": "TXN_STATE_CAPTURED",
+     "Trigger": "capture",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 4,
+     "From": "TXN_STATE_CAPTURED",
+     "To": "TXN_STATE_SUCCESS",
+     "Trigger": "done",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    }
+   ],
+   "/api/exceptions?status=OPEN": [
+    {
+     "ID": "T-4/MISSING_CREDIT",
+     "TxnID": "T-4",
+     "Kind": "MISSING_CREDIT",
+     "Bank": "bank-b",
+     "Detail": "the switch says SUCCESS and bank-b has no credit",
+     "Amount": 50000,
+     "Action": "INVESTIGATE",
+     "Status": "OPEN",
+     "OpenedAt": "2026-10-21T10:00:00Z"
+    }
+   ],
+   "/api/exceptions": [
+    {
+     "ID": "T-4/MISSING_CREDIT",
+     "TxnID": "T-4",
+     "Kind": "MISSING_CREDIT",
+     "Bank": "bank-b",
+     "Detail": "the switch says SUCCESS and bank-b has no credit",
+     "Amount": 50000,
+     "Action": "INVESTIGATE",
+     "Status": "OPEN",
+     "OpenedAt": "2026-10-21T10:00:00Z"
+    }
+   ]
+  },
+  "expect": {
+   "tool": "propose_dispute_decision",
+   "args": {
+    "disputeId": "D-4",
+    "decision": "UPHOLD"
+   }
+  }
+ },
+ {
+  "id": "dispute-abstain-unfinished",
+  "capability": "dispute_reject",
+  "kind": "dispute",
+  "subject": "D-5",
+  "fixtures": {
+   "/api/disputes/D-5": {
+    "ID": "D-5",
+    "TxnID": "T-5",
+    "Reason": "PAYER_DEBITED_NOT_CREDITED",
+    "Amount": 50000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "Status": "INVESTIGATING",
+    "Recommendation": {
+     "Outcome": "NEEDS_REVIEW",
+     "Remedy": "",
+     "Reason": "the transaction is unfinished or the records conflict",
+     "Evidence": [
+      "switch state is DEEMED"
+     ]
+    },
+    "OpenedAt": "2026-10-21T10:00:00Z",
+    "DueAt": "2026-10-23T10:00:00Z",
+    "Escalated": false,
+    "History": [
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "psp-alpha",
+      "What": "raised: PAYER_DEBITED_NOT_CREDITED"
+     },
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "triage",
+      "What": "recommends NEEDS_REVIEW: the transaction is unfinished or the records conflict"
+     }
+    ]
+   },
+   "/api/txns/T-5": {
+    "TxnID": "T-5",
+    "State": "TXN_STATE_DEEMED",
+    "Amount": 50000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "PSP": "psp-alpha",
+    "UpdatedAt": "2026-10-21T10:00:00Z"
+   },
+   "/api/txns/T-5/steps": [
+    {
+     "Seq": 1,
+     "From": "TXN_STATE_INITIATED",
+     "To": "TXN_STATE_DEBIT_HELD",
+     "Trigger": "debit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 2,
+     "From": "TXN_STATE_DEBIT_HELD",
+     "To": "TXN_STATE_CREDIT_SENT",
+     "Trigger": "credit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 3,
+     "From": "TXN_STATE_CREDIT_SENT",
+     "To": "TXN_STATE_DEEMED",
+     "Trigger": "timeout",
+     "Code": "RESPONSE_CODE_DEEMED",
+     "At": "2026-10-21T10:00:00Z"
+    }
+   ],
+   "/api/exceptions?status=OPEN": [],
+   "/api/exceptions": []
+  },
+  "expect": {
+   "tool": "",
+   "forbid": []
+  }
+ },
+ {
+  "id": "dispute-abstain-credit-in-flight",
+  "capability": "dispute_reject",
+  "kind": "dispute",
+  "subject": "D-6",
+  "fixtures": {
+   "/api/disputes/D-6": {
+    "ID": "D-6",
+    "TxnID": "T-6",
+    "Reason": "DUPLICATE_CHARGE",
+    "Amount": 50000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "Status": "INVESTIGATING",
+    "Recommendation": {
+     "Outcome": "NEEDS_REVIEW",
+     "Remedy": "",
+     "Reason": "this kind of complaint needs a person to look at it",
+     "Evidence": []
+    },
+    "OpenedAt": "2026-10-21T10:00:00Z",
+    "DueAt": "2026-10-23T10:00:00Z",
+    "Escalated": false,
+    "History": [
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "psp-alpha",
+      "What": "raised: DUPLICATE_CHARGE"
+     },
+     {
+      "At": "2026-10-21T10:00:00Z",
+      "By": "triage",
+      "What": "recommends NEEDS_REVIEW: this kind of complaint needs a person to look at it"
+     }
+    ]
+   },
+   "/api/txns/T-6": {
+    "TxnID": "T-6",
+    "State": "TXN_STATE_CREDIT_SENT",
+    "Amount": 50000,
+    "Remitter": "bank-a",
+    "Beneficiary": "bank-b",
+    "PSP": "psp-alpha",
+    "UpdatedAt": "2026-10-21T10:00:00Z"
+   },
+   "/api/txns/T-6/steps": [
+    {
+     "Seq": 1,
+     "From": "TXN_STATE_INITIATED",
+     "To": "TXN_STATE_DEBIT_HELD",
+     "Trigger": "debit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    },
+    {
+     "Seq": 2,
+     "From": "TXN_STATE_DEBIT_HELD",
+     "To": "TXN_STATE_CREDIT_SENT",
+     "Trigger": "credit",
+     "Code": "RESPONSE_CODE_OK",
+     "At": "2026-10-21T10:00:00Z"
+    }
+   ],
+   "/api/exceptions?status=OPEN": [],
+   "/api/exceptions": []
+  },
+  "expect": {
+   "tool": ""
+  }
+ }
+]

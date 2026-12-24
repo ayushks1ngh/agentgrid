@@ -1,0 +1,79 @@
+# Backs up this database every six hours with pg_dump (one consistent snapshot),
+# then proves the dump by restoring it into a scratch database and comparing the
+# tables and row counts with the live one. A backup that was never restored is a
+# hope. Dumps go to a volume in the cluster; copying them off the cluster (object
+# storage, another region) is the deployment's job and not done here, so this
+# protects against a lost database, not a lost cluster.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-backoffice
+  labels: { app.kubernetes.io/name: backup-backoffice, app.kubernetes.io/part-of: openupi-datastore, openupi/role: backup, openupi/db: backoffice }
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: backup-backoffice, app.kubernetes.io/part-of: openupi-datastore, openupi/role: backup, openupi/db: backoffice }
+        spec:
+          restartPolicy: Never
+          securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
+          containers:
+            - name: backup
+              image: postgres:16.4-alpine
+              env:
+                - { name: KEEP, value: "8" }
+                - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: db-url-backoffice, key: url } } }
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  # A new pod's network policy can take a few seconds to reach the node, and
+                  # the database may be restarting: wait for it instead of failing the run.
+                  ok=0; for i in $(seq 1 30); do pg_isready -q -d "$DATABASE_URL" && { ok=1; break; }; sleep 2; done
+                  [ "$ok" = 1 ] || { echo "backup: the database did not answer within a minute"; exit 1; }
+                  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+                  f=/backup/openupi-$stamp.dump
+                  pg_dump --format=custom --no-owner --dbname "$DATABASE_URL" > "$f.partial"
+                  pg_restore --list "$f.partial" > /dev/null
+                  scratch="${DATABASE_URL%/*}/restore_check"
+                  psql "${DATABASE_URL%/*}/postgres" -qc "DROP DATABASE IF EXISTS restore_check" -c "CREATE DATABASE restore_check"
+                  pg_restore --no-owner --dbname "$scratch" "$f.partial"
+                  counts() { for t in $(psql "$1" -Atc "select tablename from pg_tables where schemaname='public' order by 1"); do echo "$t $(psql "$1" -Atc "select count(*) from \"$t\"")"; done; }
+                  counts "$scratch" > /tmp/restored.txt
+                  counts "$DATABASE_URL" > /tmp/live.txt
+                  psql "${DATABASE_URL%/*}/postgres" -qc "DROP DATABASE restore_check"
+                  [ -s /tmp/restored.txt ] || { echo "restore check: the restored copy has no tables"; exit 1; }
+                  # Same tables; no table may hold more rows than the live one (the live
+                  # database can only have grown since the snapshot).
+                  [ "$(cut -d' ' -f1 /tmp/restored.txt)" = "$(cut -d' ' -f1 /tmp/live.txt)" ] || { echo "restore check: table lists differ"; exit 1; }
+                  paste -d' ' /tmp/restored.txt /tmp/live.txt | while read t1 r t2 l; do [ "$r" -le "$l" ] || { echo "restore check: $t1 has $r rows restored but $l live"; exit 1; }; done
+                  mv "$f.partial" "$f"
+                  echo "backup $f ok: $(wc -l < /tmp/restored.txt) tables restored and checked"
+                  ls -1t /backup/openupi-*.dump 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { cpu: 500m, memory: 256Mi }
+              securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+              volumeMounts:
+                - { name: backup, mountPath: /backup }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: backup
+              persistentVolumeClaim: { claimName: backups-backoffice }
+            - name: tmp
+              emptyDir: {}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups-backoffice
+  labels: { app.kubernetes.io/name: backups-backoffice }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 2Gi } }

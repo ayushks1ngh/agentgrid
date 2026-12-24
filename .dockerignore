@@ -1,0 +1,16 @@
+.git
+.env
+docs
+**/*_test.go
+.env.*
+**/.dev-identity
+**/.dev-tls
+platform/compose/keys
+**/*.key
+**/*.pem
+# Never send secrets, the site or tooling caches to a build (ADR-095).
+credentials
+.claude
+site
+**/node_modules
+deploy/aws/terraform/.terraform

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "rules": [
+    {"id": "cap-per-txn", "description": "Per-transaction cap, 2,000.00 INR", "match": {"amount_over": 200000}, "decline": "LIMIT_EXCEEDED"},
+    {"id": "burst", "description": "More than 5 attempts by one payer in a minute", "match": {"velocity": {"window": "1m", "count": 5}}, "decline": "RISK_DECLINED"}
+  ]
+}

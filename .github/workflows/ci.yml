@@ -1,0 +1,97 @@
+# Runs on every push to main and on pull requests: what `make` checks by hand.
+# Not here: `make race`, the smoke tests and the Kubernetes pass, which need more time or a real stack.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: format, vet, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+      - name: Format
+        run: |
+          out=$(make -s fmt)
+          if [ -n "$out" ]; then echo "gofmt would change:"; echo "$out"; exit 1; fi
+      - name: Vet
+        run: make vet
+      # The payer page tests run its real script in Node, which the runner already has.
+      - name: Test
+        run: make test
+      # The runner has PHP 8 and Java already; Node and Python too.
+      - name: SDK conformance
+        run: make sdk-test
+
+  contracts:
+    name: buf lint, buf breaking
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+      - name: Install buf
+        run: go install github.com/bufbuild/buf/cmd/buf@v1.47.2
+      - name: Lint
+        run: make lint
+      # Compare api/ with what it was before this change: the commit main pointed at
+      # before the push, or the pull request's base.
+      - name: Breaking changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "::notice::no earlier commit to compare with (${BASE_SHA}); skipping buf breaking"
+            exit 0
+          fi
+          git branch -f ci-base "$BASE_SHA"
+          cd api && buf breaking --against '../.git#branch=ci-base,subdir=api'
+
+  browser:
+    name: pages in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/browser/package-lock.json
+      - name: Install Playwright and Chromium
+        working-directory: tests/browser
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Every page at 360 px and desktop, light and dark
+        run: make browser-test
+      - name: Keep the traces of a failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results
+          path: tests/browser/test-results/
+          retention-days: 7
+

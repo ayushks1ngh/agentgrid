@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Agentgrid Pay</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#08090b">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agentgrid">
+<script src="/page.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<style>
+  :root {
+    --faint: #809986; --line-strong: #d3d9e8;
+    --accent-text: #076e37;
+    --shadow-sm: 0 1px 2px rgba(1, 35, 14, .05);
+    --shadow: 0 1px 2px rgba(1, 35, 14, .04), 0 12px 32px -8px rgba(1, 35, 14, .10);
+    --wash-a: rgba(19, 128, 67, .16); --wash-b: rgba(12, 155, 80, .14); --wash-c: rgba(189, 189, 189, .16);
+    --nav-h: 64px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --faint: #61866a; --line-strong: #1d4228;
+    --accent-text: #7ecf95;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 16px 40px -12px rgba(0, 0, 0, .6);
+    --wash-a: rgba(3, 153, 77, .22); --wash-b: rgba(33, 164, 88, .16); --wash-c: rgba(176, 176, 176, .10);
+    color-scheme: dark; } }
+  :root[data-theme=dark] { --faint: #61866a; --line-strong: #1d4228;
+    --accent-text: #7ecf95;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 16px 40px -12px rgba(0, 0, 0, .6);
+    --wash-a: rgba(3, 153, 77, .22); --wash-b: rgba(33, 164, 88, .16); --wash-c: rgba(176, 176, 176, .10);
+    color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); letter-spacing: -.005em; -webkit-font-smoothing: antialiased; }
+  body::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 560px; z-index: 0; pointer-events: none;
+    background: radial-gradient(640px 320px at 12% -4%, var(--wash-a), transparent 70%), radial-gradient(560px 300px at 62% -8%, var(--wash-b), transparent 70%), radial-gradient(460px 280px at 100% 6%, var(--wash-c), transparent 70%); }
+  .app, .shell { position: relative; z-index: 1; }
+  svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  a { color: var(--accent-text); }
+
+  /* ---- shell: sidebar (wide), top bar, bottom tabs (phone) */
+  .app { display: block; }
+  .sidebar { display: none; }
+  .shell { min-width: 0; }
+  .logo { display: block; width: 30px; height: 30px; flex: none; }
+  .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; color: inherit; text-decoration: none; font-weight: 650; letter-spacing: -.015em; font-size: 16px; }
+  .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; height: var(--nav-h); padding: 0 16px; padding-top: env(safe-area-inset-top); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
+  .top .spacer { flex: 1; }
+  .topnav { display: none; gap: 2px; margin-left: 12px; }
+  .topnav a, .sidenav a { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 520; white-space: nowrap; }
+  .topnav a:hover, .sidenav a:hover { background: var(--accent-soft); color: var(--accent-text); }
+  .sidenav a[aria-current=true] { background: var(--accent-soft); color: var(--accent-text); }
+  .chip { font-size: 12px; font-weight: 520; color: var(--muted); padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--card) 70%, transparent); white-space: nowrap; }
+  .icon-btn { display: grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 10px; background: transparent; border: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+  .icon-btn:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+  .theme-toggle .sun { display: none; } :root[data-theme=dark] .theme-toggle .sun { display: block; } :root[data-theme=dark] .theme-toggle .moon { display: none; }
+  .demo-strip { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 16px; font-size: 12.5px; color: var(--accent-text); background: color-mix(in srgb, var(--accent-soft) 70%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line)); text-align: center; }
+  .demo-strip b { font-weight: 650; white-space: nowrap; }
+  .demo-strip span { white-space: nowrap; }
+  @media (max-width: 420px) { .demo-strip .long { display: none; } }
+  .tabbar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-top: 1px solid var(--line); }
+  .tabbar a { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; min-height: 48px; border-radius: 10px; color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 560; }
+  .tabbar a:hover, .tabbar a:focus-visible { color: var(--accent-text); }
+  body { padding-bottom: 76px; }
+
+  /* ---- content layout */
+  main { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 16px; }
+  .col { display: contents; }
+  #send { order: 1; } #requests { order: 2; } #payments { order: 3; } #spending { order: 4; } #askmoney { order: 5; } #split { order: 6; } #qr { order: 7; } #contacts { order: 8; } #autopay { order: 9; } #assistant { order: 10; } #offers { order: 11; } #more { order: 12; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); scroll-margin-top: 80px; min-width: 0; }
+  h2 { margin: 0 0 14px; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+  h3 { margin: 0; }
+  .sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .sec-h h2 { margin: 0; }
+  .sec-h .sub { color: var(--faint); font-size: 12.5px; }
+  .hint { margin: -6px 0 14px; color: var(--muted); font-size: 13px; }
+
+  /* ---- hero: send money */
+  #send { padding: 0; overflow: hidden; border-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
+  .hero-top { position: relative; padding: 22px 22px 24px; color: #fff; background: radial-gradient(420px 220px at 90% -20%, rgba(197, 197, 197, .55), transparent 70%), radial-gradient(360px 240px at 0% 120%, rgba(12, 155, 80, .8), transparent 70%), linear-gradient(135deg, #02793c, #108d49 60%, #0c9b50); }
+  .hero-top h2 { color: rgba(255, 255, 255, .85); font-size: 13px; font-weight: 560; letter-spacing: .02em; text-transform: uppercase; margin: 0 0 6px; }
+  .amount-field { display: block; position: relative; }
+  .amount-field .cur { position: absolute; left: 0; top: 50%; transform: translateY(-50%); font-size: 40px; font-weight: 600; color: rgba(255, 255, 255, .7); line-height: 1; pointer-events: none; }
+  .amount-field input { width: 100%; background: transparent; border: 0; border-bottom: 2px solid rgba(255, 255, 255, .28); border-radius: 0; box-shadow: none; padding: 6px 0 8px 34px; min-height: 0; font-size: 44px; line-height: 1.1; font-weight: 650; letter-spacing: -.03em; color: #fff; font-variant-numeric: tabular-nums; }
+  .amount-field input::placeholder { color: rgba(255, 255, 255, .42); }
+  .amount-field input:hover { border-color: rgba(255, 255, 255, .5); }
+  .amount-field input:focus { outline: none; border-bottom-color: #fff; box-shadow: 0 2px 0 0 #fff; background: transparent; }
+  .amount-field input[aria-invalid=true] { border-bottom-color: #dddddd; }
+  .hero-top .lbl { display: block; margin-top: 10px; font-size: 12.5px; color: rgba(255, 255, 255, .78); }
+  #send form { display: grid; gap: 0; grid-template-columns: 1fr; }
+  .fields { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; padding: 20px 22px 22px; }
+
+  /* ---- forms */
+  form { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+  form > button[type=submit], form > #sgo, .fields > button[type=submit] { grid-column: 1 / -1; }
+  label { display: grid; gap: 6px; font-size: 13px; font-weight: 520; color: var(--muted); }
+  label.wide, .fields .wide { grid-column: 1 / -1; }
+  input, select { font: inherit; letter-spacing: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 11px 13px; min-width: 0; min-height: 46px; box-shadow: var(--shadow-sm); transition: border-color .15s, box-shadow .15s; }
+  select { appearance: none; -webkit-appearance: none; padding-right: 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238592ab' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+  input::placeholder { color: var(--faint); }
+  input:hover, select:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line-strong)); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+  input[aria-invalid=true] { border-color: var(--bad); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 14%, transparent); }
+  input[type=file] { padding: 9px 10px; font-size: 13px; }
+  #mmax, #camount { font-size: 18px; font-weight: 620; font-variant-numeric: tabular-nums; }
+  button { font: inherit; letter-spacing: inherit; font-weight: 540; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--card); color: var(--ink); padding: 9px 14px; min-height: 40px; cursor: pointer; box-shadow: var(--shadow-sm); transition: background .15s, border-color .15s, transform .08s, box-shadow .15s, filter .15s; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:focus-visible, summary:focus-visible, a:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); border-color: transparent; font-weight: 600; min-height: 48px; box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--accent) 55%, transparent); }
+  button.primary:hover:not(:disabled) { filter: brightness(1.07); border-color: transparent; }
+  button:disabled { opacity: .55; cursor: default; box-shadow: none; }
+  button.busy::after { content: ""; display: inline-block; width: 14px; height: 14px; margin-left: 10px; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #msg, #cmsg, #mmsg, #smsg, #splitmsg, #ctmsg { grid-column: 1 / -1; font-size: 14px; }
+  #msg:not(:empty), #cmsg:not(:empty), #mmsg:not(:empty), #smsg:not(:empty), #splitmsg:not(:empty), #ctmsg:not(:empty) { padding: 10px 13px; border-radius: var(--radius-sm); background: var(--raised); border: 1px solid var(--line); }
+  #msg.err, #cmsg.err, #mmsg.err, #smsg.err, #splitmsg.err, #ctmsg.err { background: var(--bad-bg); border-color: transparent; color: var(--bad); }
+  #msg.ok, #cmsg.ok, #mmsg.ok, #smsg.ok, #splitmsg.ok, #ctmsg.ok { background: var(--ok-bg); border-color: transparent; color: var(--ok); font-weight: 560; }
+  #msg.wait, #cmsg.wait, #mmsg.wait { background: var(--wait-bg); border-color: transparent; color: var(--wait); font-weight: 560; }
+  .err { color: var(--bad); }
+  .check { display: flex; align-items: center; gap: 10px; grid-column: 1 / -1; font-size: 14px; color: var(--ink); font-weight: 450; }
+  .check input { min-height: 0; width: 18px; height: 18px; padding: 0; accent-color: var(--accent); box-shadow: none; }
+
+  /* ---- chips and filters */
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
+  .chips:empty { display: none; }
+  .chips button { min-height: 32px; padding: 4px 12px; font-size: 13px; border-radius: 999px; background: var(--accent-soft); border-color: transparent; color: var(--accent-text); font-weight: 540; box-shadow: none; }
+  .chips button:hover { border-color: var(--accent); }
+  .filters { display: grid; gap: 10px; margin-bottom: 14px; }
+  .filters input { width: 100%; }
+  .seg { display: flex; gap: 2px; flex-wrap: wrap; padding: 3px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; width: fit-content; max-width: 100%; }
+  .seg button { border: 0; background: transparent; box-shadow: none; border-radius: 999px; padding: 4px 12px; min-height: 32px; font-size: 13px; color: var(--muted); }
+  .seg button:hover:not(:disabled) { color: var(--ink); }
+  .seg button[aria-pressed=true] { background: var(--card); color: var(--accent-text); font-weight: 620; box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); }
+  #pcount { margin: 0 0 8px; }
+  #pcount:empty { display: none; }
+
+  /* ---- lists: payments, requests, autopay */
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  li { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px; display: grid; gap: 8px; background: var(--card); }
+  li.empty { border: 1px dashed var(--line-strong); background: transparent; color: var(--muted); text-align: center; padding: 26px 14px; font-size: 14px; }
+  li.grp { border: 0; background: transparent; padding: 10px 2px 0; color: var(--faint); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  li.grp:first-child { padding-top: 0; }
+  li.attention { background: color-mix(in srgb, var(--wait-bg) 50%, var(--card)); border-color: color-mix(in srgb, var(--wait) 28%, var(--line)); }
+  li.skel { border-style: solid; gap: 10px; }
+  .sk { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--raised) 25%, color-mix(in srgb, var(--raised) 60%, var(--card)) 50%, var(--raised) 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .tx-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+  .avatar { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-weight: 650; font-size: 14px; flex: none; }
+  .avatar.in { background: var(--ok-bg); color: var(--ok); }
+  .tx-name { font-weight: 600; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tx-sub { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tx-right { display: grid; justify-items: end; gap: 3px; }
+  .amount { font-weight: 680; font-size: 16px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .amount.in { color: var(--ok); }
+  .amount.void { color: var(--faint); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .tx-msg { color: var(--muted); font-size: 13px; padding-left: 50px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .who { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 640; padding: 2px 9px; border-radius: 999px; letter-spacing: 0; }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .b-ok { color: var(--ok); background: var(--ok-bg); }
+  .b-bad { color: var(--bad); background: var(--bad-bg); }
+  .b-wait { color: var(--wait); background: var(--wait-bg); }
+  .b-info { color: var(--info); background: var(--info-bg); }
+  .meta { font-size: 11.5px; color: var(--faint); font-family: ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+  .tx .meta, .tx .actions, .tx details { margin-left: 50px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .actions input { flex: 1 1 90px; max-width: 150px; padding: 8px 11px; min-height: 40px; }
+  .actions button { padding: 7px 14px; min-height: 38px; }
+  .actions button.primary { min-height: 38px; box-shadow: none; }
+  #requests li, #mlist li { border-left: 3px solid var(--line-strong); }
+  #requests li:has(.b-ok), #mlist li:has(.b-ok) { border-left-color: var(--ok); }
+  #requests li:has(.b-bad), #mlist li:has(.b-bad) { border-left-color: var(--bad); }
+  #requests li:has(.b-wait), #mlist li:has(.b-wait) { border-left-color: var(--wait); }
+  #requests li:has(.b-info), #mlist li:has(.b-info) { border-left-color: var(--info); }
+  #pmore { margin-top: 12px; width: 100%; }
+
+  /* ---- receipts, QR, assistant, contacts, spending */
+  details.receipt summary { cursor: pointer; color: var(--accent-text); font-size: 13px; font-weight: 560; list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+  details.receipt summary::-webkit-details-marker { display: none; }
+  details.receipt summary::before { content: "›"; display: inline-block; transition: transform .15s; font-size: 16px; line-height: 1; }
+  details.receipt[open] summary::before { transform: rotate(90deg); }
+  details.receipt dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0; padding: 12px 14px; font-size: 13px; background: var(--raised); border-radius: var(--radius-sm); }
+  details.receipt dt { color: var(--muted); } details.receipt dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  #qshow img { display: block; margin-top: 4px; padding: 10px; background: #fff; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+  #qshow .meta { margin-top: 8px; }
+  #aout { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #aout:not(:empty) { padding: 14px; background: var(--raised); border-radius: var(--radius-sm); border: 1px solid var(--line); }
+  #aout .draft { margin-top: 10px; padding: 12px; background: var(--card); border: 1px solid var(--accent); border-radius: var(--radius-sm); display: grid; gap: 8px; justify-items: start; }
+  #aout .src { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .contact-list li { grid-template-columns: 1fr auto; align-items: center; }
+  .agent-row { display: grid; gap: 4px; min-width: 0; }
+  .agent-row .meta { font-size: 13px; color: var(--muted); }
+  .agent-row .pays { font-size: 12.5px; color: var(--muted); }
+  .agent-row b small { font-weight: 500; font-size: 11.5px; padding: 1px 7px; margin-left: 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); vertical-align: 1px; }
+  .agent-row b small.off { background: var(--line); color: var(--muted); }
+  .contact-list .actions { justify-content: flex-end; }
+  .who-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .who-row small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .stat { background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px; }
+  .stat b { display: block; font-size: 17px; font-weight: 680; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .bars { display: grid; gap: 10px; }
+  .bar { display: grid; grid-template-columns: minmax(70px, 130px) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
+  .bar .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .bar .track { height: 8px; background: var(--raised); border-radius: 999px; overflow: hidden; }
+  .bar .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 999px; }
+  .bar .val { font-variant-numeric: tabular-nums; font-weight: 620; }
+  #cam { display: none; margin-top: 4px; } #cam.on { display: grid; gap: 8px; }
+  #cam video { width: 100%; max-height: 320px; border-radius: var(--radius-sm); background: #000; object-fit: cover; }
+
+  /* ---- services shelf */
+  .soon-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .soon-grid li { align-content: start; gap: 6px; transition: border-color .15s, box-shadow .15s; }
+  .soon-grid li:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); box-shadow: var(--shadow); }
+  .soon-grid h3 { font-size: 14px; font-weight: 620; letter-spacing: -.01em; }
+  .soon-grid p { margin: 0; color: var(--muted); font-size: 13px; }
+  .btn { justify-self: start; display: inline-flex; align-items: center; min-height: 34px; padding: 5px 14px; border-radius: 999px; border: 1px solid transparent; color: var(--accent-text); text-decoration: none; font-weight: 560; font-size: 13px; background: var(--accent-soft); margin-top: 4px; }
+  .btn:hover { border-color: var(--accent); }
+  .foot { text-align: center; color: var(--faint); font-size: 12.5px; padding: 8px 16px 0; }
+
+  .skip { position: absolute; left: 12px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 10px; background: var(--card); color: var(--accent-text); font-weight: 600; box-shadow: var(--shadow); text-decoration: none; }
+  .skip:focus { top: 12px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  summary { min-height: 36px; }
+  @media (pointer: coarse) { button, summary { min-height: 44px; } .chips button, .seg button { min-height: 36px; } }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  .sp-h { margin: 18px 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+  #remlist li.due { border-left: 4px solid var(--wait); }
+  #remlist li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #remlist li > span { flex: 1 1 220px; min-width: 0; }
+  #remlist li > button, #remlist li > a { width: auto; flex: 0 0 auto; }
+  #offlist li { display: block; }
+  #offlist li .hint { margin-top: 2px; }
+  #remform { margin-top: 12px; }
+  .offline { position: sticky; top: 0; z-index: 50; padding: 8px 16px; text-align: center; font-size: 13px; font-weight: 600; background: var(--wait-bg, #f1f1f1); color: var(--wait, #656565); }
+  .dates { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-top: 8px; }
+  .dates label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .dates input { min-height: 40px; }
+  button.share { margin-left: 6px; padding: 4px 12px; min-height: 32px; font-size: 13px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+  /* ---- phone */
+  @media (max-width: 520px) {
+    main { padding: 14px 12px 28px; gap: 14px; }
+    section { padding: 16px; border-radius: 14px; }
+    #send { padding: 0; }
+    .hero-top { padding: 18px 16px 20px; }
+    .fields { padding: 16px; grid-template-columns: 1fr; }
+    form { grid-template-columns: 1fr; }
+    input, select { font-size: 16px; }
+    .amount-field input { font-size: 40px; }
+    .stats { grid-template-columns: 1fr 1fr 1fr; }
+    .stat b { font-size: 15px; }
+    .chip.psp { display: none; }
+    .seg { width: 100%; flex-wrap: nowrap; }
+    .seg button { flex: 1 1 0; padding: 4px 2px; font-size: 12.5px; white-space: nowrap; }
+    .tx-msg, .tx .meta, .tx .actions, .tx details { margin-left: 0; }
+  }
+
+  /* ---- tablet */
+  @media (min-width: 768px) {
+    .tabbar { display: none; } body { padding-bottom: 0; }
+    .topnav { display: flex; }
+    main { padding: 28px 24px 56px; max-width: 760px; }
+    .top { padding: 0 24px; }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) { .chip.psp { display: none; } .topnav { margin-left: 4px; } }
+  /* ---- laptop: actions beside activity */
+  @media (min-width: 1024px) {
+    main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 24px; max-width: 1140px; }
+    .col { display: grid; gap: 16px; align-content: start; }
+    main .col > section { order: 0 !important; }
+    #more { grid-column: 1 / -1; }
+  }
+  /* ---- desktop: sidebar */
+  @media (min-width: 1360px) {
+    .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+    .sidebar { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; padding: 22px 16px; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter: blur(10px); }
+    .sidebar .brand { padding: 4px 8px 18px; }
+    .sidenav { display: grid; gap: 2px; }
+    .sidebar .grow { flex: 1; }
+    .sidebar .demo-note { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-text); font-size: 12.5px; line-height: 1.45; }
+    .sidebar .demo-note b { display: block; margin-bottom: 2px; }
+    .sidebar .row-foot { display: flex; align-items: center; justify-content: space-between; padding: 12px 6px 0; }
+    .top .brand, .topnav { display: none; }
+    main { max-width: 1180px; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 28px; padding: 32px 36px 64px; }
+    .top { padding: 0 36px; }
+  }
+  @media (pointer: coarse) { .btn { min-height: 40px; } input:not([type=checkbox]):not([type=radio]) { min-height: 44px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7Z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1Z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 17v4M17 19h4"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+</svg>
+<a class="skip" href="#send">Skip to the payment form</a>
+<div class="app">
+  <aside class="sidebar" aria-label="Sidebar">
+    <a class="brand" href="#send"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--accent)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg>Agentgrid Pay</a>
+    <nav class="sidenav" aria-label="Sections">
+      <a href="#send"><svg class="i"><use href="#i-send"/></svg>Send</a>
+      <a href="#requests"><svg class="i"><use href="#i-inbox"/></svg>Requests</a>
+      <a href="#payments"><svg class="i"><use href="#i-list"/></svg>Payments</a>
+      <a href="#spending"><svg class="i"><use href="#i-chart"/></svg>Spending</a>
+      <a href="#offers"><svg class="i"><use href="#i-inbox"/></svg>Reminders</a>
+      <a href="#contacts"><svg class="i"><use href="#i-users"/></svg>Contacts</a>
+      <a href="#autopay"><svg class="i"><use href="#i-repeat"/></svg>Autopay</a>
+      <a href="#assistant"><svg class="i"><use href="#i-sparkle"/></svg>Ask</a>
+      <a href="#more"><svg class="i"><use href="#i-grid"/></svg>Services</a>
+    </nav>
+    <div class="grow"></div>
+    <div class="row-foot"><span class="chip psp2" id="psp2">connecting…</span></div>
+  </aside>
+  <div class="shell">
+    <header class="top">
+      <a class="brand" href="#send"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="var(--ink)"/><g fill="var(--bg)"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="var(--accent)"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="var(--bg)" stroke-width="1.6"/></svg>Agentgrid Pay</a>
+      <nav class="topnav" aria-label="Sections"><a href="#send">Send</a><a href="#requests">Requests</a><a href="#payments">Payments</a><a href="#autopay">Autopay</a><a href="#more">Services</a><a href="#assistant">Ask</a></nav>
+      <span class="spacer"></span>
+      <span class="chip psp" id="psp">connecting…</span>
+    </header>
+    <div class="demo-strip"><b>Demo network</b><span class="long"> · demo banks and billers</span><span> · no real money moves</span></div>
+<main>
+  <h1 class="sr">Agentgrid Pay, a demo payer app</h1>
+  <div class="col col-do">
+  <section id="send">
+    <form id="form" autocomplete="off" novalidate>
+      <div class="hero-top">
+        <h2>Send money</h2>
+        <label class="amount-field"><span class="sr">Amount (₹)</span><span class="cur" aria-hidden="true">₹</span><input id="amount" inputmode="decimal" placeholder="0.00" required></label>
+        <span class="lbl">From your demo account, to any UPI address. Nothing leaves until you enter your PIN.</span>
+      </div>
+      <div class="fields">
+        <label>Pay to <input id="to" list="vpas" placeholder="bob@beta" required></label>
+        <label>Pay from <select id="from"></select></label>
+        <datalist id="vpas"></datalist>
+        <div id="recent" class="chips" role="group" aria-label="Recent payees"></div>
+        <label class="check" id="litepay" hidden><input id="uselite" type="checkbox"> Pay with UPI Lite, no PIN <span class="hint" id="litehint"></span></label>
+        <label id="pinrow">PIN <input id="pin" type="password" inputmode="numeric" placeholder="demo PIN is 1234" required></label>
+        <label>Note (optional) <input id="note" maxlength="80"></label>
+        <div id="msg" role="status" aria-live="polite"></div>
+        <button class="primary" id="go" type="submit">Pay</button>
+      </div>
+    </form>
+  </section>
+  <section id="askmoney">
+    <div class="sec-h"><h2>Request money</h2><span class="sub">They approve with their PIN</span></div>
+    <form id="cform" autocomplete="off" novalidate>
+      <label>Ask <input id="cpayer" list="vpas" placeholder="bob@beta" required></label>
+      <label>To pay me as <select id="cpayee"></select></label>
+      <label>Amount (₹) <input id="camount" inputmode="decimal" placeholder="100.00" required></label>
+      <label>Valid for
+        <select id="cttl"><option value="120">2 minutes</option><option value="1800" selected>30 minutes</option><option value="86400">24 hours</option></select>
+      </label>
+      <label class="wide">Note (optional) <input id="cnote" maxlength="80"></label>
+      <div id="cmsg" role="status" aria-live="polite"></div>
+      <button class="primary" id="cgo" type="submit">Send request</button>
+    </form>
+  </section>
+  <section id="split">
+    <div class="sec-h"><h2>Split a bill</h2><span class="sub">One request per person</span></div>
+    <p class="hint">Each person you list gets a request for their part. Nothing is taken from anyone until they approve it with their own PIN.</p>
+    <form id="splitform" autocomplete="off">
+      <label>Total (₹) <input id="stotal" inputmode="decimal" placeholder="900.00" required></label>
+      <label>Split between (addresses, comma separated) <input id="swith" list="vpas" placeholder="bob@beta, carol@beta" required></label>
+      <label class="check"><input id="sme" type="checkbox" checked> I am one of the people sharing it (I do not ask myself)</label>
+      <label class="wide">What for (optional) <input id="snote" maxlength="60" placeholder="Dinner"></label>
+      <div id="splitmsg" role="status" aria-live="polite"></div>
+      <button class="primary" id="splitgo" type="submit">Send the requests</button>
+    </form>
+  </section>
+  <section id="qr">
+    <div class="sec-h"><h2>QR code</h2><span class="sub">Show or scan</span></div>
+    <form id="qform" autocomplete="off">
+      <label>Receive as <select id="qvpa"></select></label>
+      <label>Amount (₹, optional) <input id="qamount" inputmode="decimal" placeholder="leave empty to let the payer choose"></label>
+      <button class="primary" id="qgo" type="submit">Show my code</button>
+      <div id="qshow" class="wide" style="grid-column:1/-1"></div>
+    </form>
+    <form id="sform" autocomplete="off" style="margin-top:20px; padding-top:20px; border-top:1px solid var(--line)">
+      <label class="wide">Scan: paste a upi://pay link<input id="slink" placeholder="upi://pay?pa=bob@beta&amp;am=10.00"></label>
+      <label class="wide">or choose a picture of a code <input id="sfile" type="file" accept="image/*"></label>
+      <div id="smsg" role="status" aria-live="polite" style="grid-column:1/-1"></div>
+      <button id="sgo" type="submit">Fill the payment form</button>
+      <button id="scam" type="button">Scan with the camera</button>
+    </form>
+    <div id="cam"><video id="svideo" playsinline muted></video><button id="scamstop" type="button">Stop the camera</button></div>
+  </section>
+  <section id="contacts">
+    <div class="sec-h"><h2>Contacts</h2><span class="sub">Kept in this browser</span></div>
+    <p class="hint">Saved for the account chosen in “Pay from”. Pay sends you to the form above; nothing is paid until you enter a PIN.</p>
+    <form id="ctform" autocomplete="off">
+      <label>Name <input id="ctname" maxlength="40" placeholder="Bob" required></label>
+      <label>Address <input id="ctvpa" list="vpas" placeholder="bob@beta" required></label>
+      <div id="ctmsg" role="status" aria-live="polite"></div>
+      <button class="primary" type="submit">Save contact</button>
+    </form>
+    <ul id="ctlist" class="contact-list" style="margin-top:16px"><li class="empty">No contacts yet.</li></ul>
+  </section>
+  <section id="autopay">
+    <div class="sec-h"><h2>Autopay</h2><span class="sub">Stop any time</span></div>
+    <p class="hint">Let someone collect an agreed most amount from you on a schedule. Your bank enforces the limit, and you can stop it at any time.</p>
+    <form id="mform" autocomplete="off" novalidate>
+      <label>Ask <input id="mpayer" list="vpas" placeholder="bob@beta" required></label>
+      <label>To pay me as <select id="mpayee"></select></label>
+      <label>Most per payment (₹) <input id="mmax" inputmode="decimal" placeholder="500.00" required></label>
+      <label>How often
+        <select id="mfreq"><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY" selected>Monthly</option></select>
+      </label>
+      <label>Runs for
+        <select id="mdays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">1 year</option></select>
+      </label>
+      <label>Note (optional) <input id="mnote" maxlength="80"></label>
+      <div id="mmsg" role="status" aria-live="polite"></div>
+      <button class="primary" id="mgo" type="submit">Ask for autopay</button>
+    </form>
+    <ul id="mlist" style="margin-top:16px"><li class="empty">No autopay yet.</li></ul>
+  </section>
+  <section id="assistant" aria-labelledby="asst-h">
+    <div class="sec-h"><h2 id="asst-h">Ask about your payments</h2><span class="sub">Read-only helper</span></div>
+    <p class="hint">A simple helper that can only read your own payments: it can find one, explain why it is pending or did not go through, add up what you paid, and prepare a payment for you to review. It cannot send a payment or change anything: you always confirm with your own PIN.</p>
+    <form id="aform" autocomplete="off">
+      <label class="wide">Your question<input id="aq" maxlength="300" placeholder="Why is my last payment pending?" required></label>
+      <div id="asamples" class="chips" role="group" aria-label="Example questions"></div>
+      <button class="primary" id="ago" type="submit">Ask</button>
+      <div id="aout" class="wide" role="status" aria-live="polite" style="grid-column:1/-1"></div>
+    </form>
+  </section>
+  </div>
+  <div class="col col-see">
+  <section id="payments">
+    <div class="sec-h"><h2>Payments</h2><span class="sub" id="psub"></span></div>
+    <div class="filters">
+      <label class="sr" for="psearch">Search payments</label>
+      <input id="psearch" type="search" placeholder="Search by name, amount, note or reference" autocomplete="off">
+      <div id="pfilter" class="seg" role="group" aria-label="Show payments that are"></div>
+      <div class="dates"><label>From<input id="psince" type="date"></label><label>To<input id="puntil" type="date"></label><button type="button" id="pcsv">Download CSV</button></div>
+    </div>
+    <div id="pcount" class="hint" role="status" aria-live="polite"></div>
+    <ul id="list"><li class="skel" aria-hidden="true"><span class="sk" style="width:55%"></span><span class="sk" style="width:80%"></span></li><li class="skel" aria-hidden="true"><span class="sk" style="width:45%"></span><span class="sk" style="width:70%"></span></li><li class="skel" aria-hidden="true"><span class="sk" style="width:60%"></span><span class="sk" style="width:75%"></span></li></ul>
+    <button type="button" id="pmore" class="hidden-more" hidden>Show more</button>
+  </section>
+  <section id="requests">
+    <div class="sec-h"><h2>Requests</h2><span class="sub">Asked of you and by you</span></div>
+    <ul id="clist"><li class="empty">No requests yet.</li></ul>
+  </section>
+  <section id="spending">
+    <div class="sec-h"><h2>Spending</h2><span class="sub">Paid payments only</span></div>
+    <div id="spstats" class="stats"></div>
+    <div id="spbars" class="bars" role="list" aria-label="Where it went"></div>
+    <h3 class="sp-h">By kind</h3>
+    <div id="spcats" class="bars" role="list" aria-label="By kind of payment"></div>
+    <h3 class="sp-h">By month</h3>
+    <div id="spmonths" class="bars" role="list" aria-label="By month"></div>
+    <p id="spnone" class="hint" hidden>Nothing paid yet for this account.</p>
+  </section>
+  </div>
+  <section id="offers" aria-labelledby="off-h">
+    <div class="sec-h"><h2 id="off-h">Reminders and offers</h2><span class="sub">Kept in this browser; nothing is paid without you</span></div>
+    <ul id="remlist" class="contact-list"><li class="empty">No bill reminders yet.</li></ul>
+    <form id="remform" class="row" novalidate>
+      <label>Biller<select id="rembiller"></select></label>
+      <label>Customer number<input id="remid" autocomplete="off"></label>
+      <label>Due on day<input id="remday" type="number" min="1" max="28" value="10"></label>
+      <button type="submit">Remind me</button>
+    </form>
+    <h3 class="sp-h">Lock payments to this phone</h3>
+    <p class="hint" id="devstate">Checking…</p>
+    <button type="button" id="devbind" hidden>Lock to this phone</button>
+    <h3 class="sp-h">UPI Lite</h3>
+    <p class="hint" id="litestate">Small payments up to ₹500 with no PIN, from a balance of up to ₹2,000 at your bank. Lite works only on a phone your address is locked to.</p>
+    <form id="liteform" class="row" autocomplete="off" novalidate hidden>
+      <label>Add (₹)<input id="liteamt" inputmode="decimal" placeholder="500.00"></label>
+      <label>UPI PIN<input id="litepin" type="password" inputmode="numeric" placeholder="demo PIN is 1234"></label>
+      <button type="submit" id="litego">Add to Lite</button>
+      <button type="button" id="liteback">Move all back to bank</button>
+      <div id="litemsg" role="status" aria-live="polite"></div>
+    </form>
+    <h3 class="sp-h">AI agents that can pay for you</h3>
+    <p class="hint">Block money at your bank for one AI agent, with your PIN. The agent pays without a PIN, and your bank checks every payment: only that agent, only up to your limits, only until the date you pick. Stop it any time and the rest comes back.</p>
+    <ul id="agapprovals" class="contact-list" aria-label="Purchases waiting for you" hidden></ul>
+    <ul id="aglist" class="contact-list"><li class="empty">No agents yet.</li></ul>
+    <form id="agform" class="row agform" autocomplete="off" novalidate>
+      <label>Agent name<input id="agname" maxlength="60" placeholder="Grocery agent"></label>
+      <label>Agent's public key<input id="agkey" spellcheck="false" placeholder="Ed25519 key, base64url"></label>
+      <label>Block (₹)<input id="agamt" inputmode="decimal" placeholder="2000.00"></label>
+      <label>Most per payment (₹)<input id="agper" inputmode="decimal" placeholder="500.00"></label>
+      <label>For how many days<input id="agdays" type="number" min="1" max="90" value="7"></label>
+      <label>Only pay (optional)<input id="agpayees" spellcheck="false" placeholder="shop@bank, another@bank"></label>
+      <label>UPI PIN<input id="agpin" type="password" inputmode="numeric" placeholder="demo PIN is 1234"></label>
+      <button type="submit" id="aggo">Let this agent spend</button>
+      <div id="agmsg" role="status" aria-live="polite"></div>
+    </form>
+    <h3 class="sp-h">Offers from shops</h3>
+    <ul id="offlist" class="contact-list"><li class="empty">No offers right now.</li></ul>
+  </section>
+  <section id="more" aria-labelledby="more-h">
+    <div class="sec-h"><h2 id="more-h">Services</h2><span class="sub">Demo billers</span></div>
+    <p class="hint">Bills, recharges and rewards are on the services page. The billers are demo billers on the sample banks, and every payment still needs your PIN.</p>
+    <ul class="soon-grid more-grid">
+      <li><h3>Pay bills</h3><p>Electricity, gas, water and broadband, from one place.</p><a class="btn" href="/services#bills">Open</a></li>
+      <li><h3>Mobile and DTH recharge</h3><p>Top up a prepaid number or a set-top box.</p><a class="btn" href="/services#recharge">Open</a></li>
+      <li><h3>Credit card bills</h3><p>Pay a card's outstanding amount straight from your bank account.</p><a class="btn" href="/services#cards">Open</a></li>
+      <li><h3>FASTag recharge</h3><p>Top up the tag on your car.</p><a class="btn" href="/services#fastag">Open</a></li>
+      <li><h3>Scheduled payments</h3><p>Pay someone on a date you choose, once.</p><a class="btn" href="/services#sched">Open</a></li>
+      <li><h3>Rewards and cashback</h3><p>Points earned on the bills you pay.</p><a class="btn" href="/services#rewards">Open</a></li>
+      <li><h3>Split a bill</h3><p>Share a cost with friends and ask each for their part.</p><a class="btn" href="#split">Open</a></li>
+      <li><h3>Scan with the camera</h3><p>Point your phone at a code to fill the payment form.</p><a class="btn" href="#qr">Open</a></li>
+      <li><h3>Contacts</h3><p>Pay someone you saved without typing their address.</p><a class="btn" href="#contacts">Open</a></li>
+      <li><h3>Spending summary</h3><p>See where your money went.</p><a class="btn" href="#spending">Open</a></li>
+    </ul>
+  </section>
+</main>
+    <p class="foot">Agentgrid is a demo network for learning. It is not affiliated with NPCI, and no real money moves.</p>
+  </div>
+  <nav class="tabbar" aria-label="Main">
+    <a href="#send"><svg class="i"><use href="#i-send"/></svg>Pay</a>
+    <a href="#payments"><svg class="i"><use href="#i-list"/></svg>Activity</a>
+    <a href="#more"><svg class="i"><use href="#i-grid"/></svg>Services</a>
+    <a href="#assistant"><svg class="i"><use href="#i-sparkle"/></svg>Ask</a>
+  </nav>
+</div>
+<script src="/payerlib.js"></script>
+<script src="/device.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

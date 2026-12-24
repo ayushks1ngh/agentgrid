@@ -1,0 +1,28 @@
+# The back office may restart exactly the workloads its runbooks name, and nothing
+# else: get and patch on three Deployments, in this namespace only. `kubectl rollout
+# restart` patches the pod template's annotations, but RBAC cannot limit a patch to
+# annotations: `patch` on these Deployments also allows changing the image or env, so
+# restart-policy.yaml (an admission policy) refuses anything but an annotation change
+# from this service account. Keep the list short.
+# Every other pod has no service account token at all (see kustomization.yaml).
+# A test requires this list to equal the catalogue's `restartable` list.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: backoffice }
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: restart-workloads }
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["cellrouter", "switch-1", "switch-2"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: backoffice-restarts-workloads }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: restart-workloads }
+subjects:
+  - { kind: ServiceAccount, name: backoffice }

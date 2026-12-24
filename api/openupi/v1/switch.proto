@@ -1,0 +1,387 @@
+syntax = "proto3";
+
+package openupi.v1;
+
+import "google/protobuf/timestamp.proto";
+import "openupi/v1/common.proto";
+
+option go_package = "github.com/ayushks1ngh/npci/api/gen/openupi/v1;openupiv1";
+
+// SwitchService is the edge of the switch. PSPs call it.
+service SwitchService {
+  // Pay starts a push payment (ReqPay) and returns the outcome (RespPay).
+  // A retry with the same (txn_id, msg_id) returns the stored result.
+  rpc Pay(PayRequest) returns (PayResponse);
+  // GetTxnStatus returns the current state of a transaction.
+  rpc GetTxnStatus(GetTxnStatusRequest) returns (GetTxnStatusResponse);
+  // Collect asks another customer for money (ReqCollect). Nothing moves until
+  // the payer approves. The header's txn_id is the collect id; a retry with the
+  // same (txn_id, msg_id) returns the stored result.
+  rpc Collect(CollectRequest) returns (CollectResponse);
+  // RespondCollect is the payer's answer. Approving starts an ordinary push
+  // payment from payer to requester (ADR-015).
+  rpc RespondCollect(RespondCollectRequest) returns (RespondCollectResponse);
+  // GetCollectStatus returns the collect and, once approved, its payment.
+  rpc GetCollectStatus(GetCollectStatusRequest) returns (GetCollectStatusResponse);
+  // CreateMandate asks a payer for a standing authorisation to be paid
+  // repeatedly (ADR-016). The header's txn_id is the mandate id.
+  rpc CreateMandate(CreateMandateRequest) returns (CreateMandateResponse);
+  // RespondMandate is the payer's answer. Approving needs the PIN once; it is
+  // checked by the payer's bank, which then holds the mandate.
+  rpc RespondMandate(RespondMandateRequest) returns (RespondMandateResponse);
+  // ExecuteMandate takes one payment under an active mandate, with no PIN.
+  // Only the PSP that created the mandate may call it.
+  rpc ExecuteMandate(ExecuteMandateRequest) returns (ExecuteMandateResponse);
+  // RevokeMandate ends a mandate. Only the payer's PSP may call it.
+  rpc RevokeMandate(RevokeMandateRequest) returns (RevokeMandateResponse);
+  rpc GetMandate(GetMandateRequest) returns (GetMandateResponse);
+  // TopUpLite asks the payer's bank to move money into their Lite balance, with
+  // the PIN (ADR-059). The switch forwards it and stores nothing: it never
+  // holds a balance.
+  rpc TopUpLite(TopUpLiteRequest) returns (TopUpLiteResponse);
+  // WithdrawLite moves the payer's whole Lite balance back to their account.
+  rpc WithdrawLite(WithdrawLiteRequest) returns (WithdrawLiteResponse);
+  // GetLiteBalance reads the payer's Lite balance from their bank.
+  rpc GetLiteBalance(GetLiteBalanceRequest) returns (GetLiteBalanceResponse);
+  // CreateAgentReserve asks the payer's bank to block money for one AI agent
+  // (ADR-087), with the PIN; the switch resolves the address and keeps nothing.
+  rpc CreateAgentReserve(CreateAgentReserveRequest) returns (CreateAgentReserveResponse);
+  // ReleaseAgentReserve ends an agent's reserve and returns what is left.
+  rpc ReleaseAgentReserve(ReleaseAgentReserveRequest) returns (ReleaseAgentReserveResponse);
+  // GetAgentReserve reads an agent's reserve from the payer's bank.
+  rpc GetAgentReserve(GetAgentReserveRequest) returns (GetAgentReserveResponse);
+}
+
+// PspCallbackService is what a PSP implements so the switch can push status.
+service PspCallbackService {
+  // NotifyStatus delivers a state change. Retried with backoff, then dead-lettered.
+  rpc NotifyStatus(NotifyStatusRequest) returns (NotifyStatusResponse);
+  // NotifyCollect tells the payer's PSP that someone is asking for money.
+  rpc NotifyCollect(NotifyCollectRequest) returns (NotifyCollectResponse);
+  // NotifyMandate tells the payer's PSP that someone asks for a mandate.
+  rpc NotifyMandate(NotifyMandateRequest) returns (NotifyMandateResponse);
+}
+
+message PayRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+  string payee_vpa = 3;
+  Amount amount = 4;
+  // PIN block encrypted to the remitter bank's key, opaque to PSP and switch.
+  bytes encrypted_pin_block = 5;
+  // Free text shown to the payee. Never used for routing.
+  string note = 6;
+  // Set only by the switch itself when it executes a mandate. A PSP that sends
+  // it on the public Pay call is refused: a payment with no PIN must come from
+  // a mandate the switch has checked (ADR-016).
+  string mandate_id = 7;
+  // A Lite payment (ADR-059): no PIN, paid from the payer's Lite balance at
+  // their bank, which enforces the Lite limits. The PSP sends it only for a
+  // payer whose address is locked to a device that proved itself.
+  bool lite = 8;
+  // A payment by an AI agent from a reserve at the payer's bank (ADR-087): no
+  // PIN, the bank checks the reserve. The PSP sends it only for an agent it has
+  // registered and whose signed request it verified. The transaction records
+  // the agent, so disputes and the audit trail show who asked.
+  string reserve_id = 9;
+  // Required with reserve_id.
+  string agent_id = 10;
+}
+
+message PayResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  TxnState state = 3;
+}
+
+message GetTxnStatusRequest {
+  Header header = 1;
+}
+
+message GetTxnStatusResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  TxnState state = 3;
+}
+
+message NotifyStatusRequest {
+  Header header = 1;
+  TxnState state = 2;
+  ResponseCode code = 3;
+  // Position of this state change within the transaction. A PSP keeps the
+  // highest seq it has seen, so notifications that arrive out of order or
+  // twice are harmless.
+  int64 seq = 4;
+}
+
+message NotifyStatusResponse {
+  Header header = 1;
+}
+
+// CollectState is where a collect request stands (ADR-015). It is separate from
+// TxnState: the payment only exists once the payer approves.
+enum CollectState {
+  COLLECT_STATE_UNSPECIFIED = 0;
+  // Waiting for the payer.
+  COLLECT_STATE_PENDING = 1;
+  // The payer approved and a payment was started; see payment_txn_id.
+  COLLECT_STATE_APPROVED = 2;
+  COLLECT_STATE_DECLINED = 3;
+  COLLECT_STATE_EXPIRED = 4;
+}
+
+message CollectRequest {
+  Header header = 1;
+  // Who is asked to pay.
+  string payer_vpa = 2;
+  // Who is asking, and receives the money.
+  string payee_vpa = 3;
+  Amount amount = 4;
+  // Free text shown to the payer. Never used for routing.
+  string note = 5;
+  // How long the payer has. Zero means the switch default.
+  int32 ttl_seconds = 6;
+}
+
+message CollectResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  CollectState state = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message RespondCollectRequest {
+  // txn_id is the collect id.
+  Header header = 1;
+  bool approve = 2;
+  // Required when approving. Encrypted to the remitter bank's key.
+  bytes encrypted_pin_block = 3;
+}
+
+message RespondCollectResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  CollectState state = 3;
+  // Set once the payer approved.
+  string payment_txn_id = 4;
+  TxnState payment_state = 5;
+}
+
+message GetCollectStatusRequest {
+  Header header = 1;
+}
+
+message GetCollectStatusResponse {
+  Header header = 1;
+  CollectState state = 2;
+  ResponseCode code = 3;
+  string payment_txn_id = 4;
+  TxnState payment_state = 5;
+}
+
+message NotifyCollectRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+  string payee_vpa = 3;
+  Amount amount = 4;
+  string note = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message NotifyCollectResponse {
+  Header header = 1;
+}
+
+enum MandateFrequency {
+  MANDATE_FREQUENCY_UNSPECIFIED = 0;
+  MANDATE_FREQUENCY_DAILY = 1;
+  MANDATE_FREQUENCY_WEEKLY = 2;
+  // Four weeks. A mandate counts months this way so it never skips a short one.
+  MANDATE_FREQUENCY_MONTHLY = 3;
+}
+
+enum MandateState {
+  MANDATE_STATE_UNSPECIFIED = 0;
+  // Waiting for the payer.
+  MANDATE_STATE_PENDING = 1;
+  MANDATE_STATE_ACTIVE = 2;
+  MANDATE_STATE_DECLINED = 3;
+  // The request was never answered, or the mandate's window has ended.
+  MANDATE_STATE_EXPIRED = 4;
+  MANDATE_STATE_REVOKED = 5;
+}
+
+message CreateMandateRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+  // Who will be paid.
+  string payee_vpa = 3;
+  // The most one payment may be.
+  Amount max_amount = 4;
+  MandateFrequency frequency = 5;
+  // When the mandate stops working. Required, at most one year ahead.
+  google.protobuf.Timestamp valid_until = 6;
+  // Shown to the payer, for example "Gym membership".
+  string note = 7;
+}
+
+message CreateMandateResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  MandateState state = 3;
+  // How long the payer has to answer.
+  google.protobuf.Timestamp respond_by = 4;
+}
+
+message RespondMandateRequest {
+  // txn_id is the mandate id.
+  Header header = 1;
+  bool approve = 2;
+  bytes encrypted_pin_block = 3;
+}
+
+message RespondMandateResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  MandateState state = 3;
+}
+
+message ExecuteMandateRequest {
+  // txn_id is the id of the payment this takes; msg_id makes a retry safe.
+  Header header = 1;
+  string mandate_id = 2;
+  Amount amount = 3;
+  string note = 4;
+}
+
+message ExecuteMandateResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  TxnState state = 3;
+}
+
+message RevokeMandateRequest {
+  // txn_id is the mandate id.
+  Header header = 1;
+}
+
+message RevokeMandateResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  MandateState state = 3;
+}
+
+message GetMandateRequest {
+  // txn_id is the mandate id.
+  Header header = 1;
+}
+
+message GetMandateResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  MandateState state = 3;
+  Amount max_amount = 4;
+  MandateFrequency frequency = 5;
+  google.protobuf.Timestamp valid_until = 6;
+}
+
+message NotifyMandateRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+  string payee_vpa = 3;
+  Amount max_amount = 4;
+  MandateFrequency frequency = 5;
+  google.protobuf.Timestamp valid_until = 6;
+  string note = 7;
+  google.protobuf.Timestamp respond_by = 8;
+}
+
+message NotifyMandateResponse {
+  Header header = 1;
+}
+
+message TopUpLiteRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+  Amount amount = 3;
+  // PIN block encrypted to the payer bank's key, opaque to PSP and switch.
+  bytes encrypted_pin_block = 4;
+}
+
+message TopUpLiteResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  Amount balance = 3;
+}
+
+message WithdrawLiteRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+}
+
+message WithdrawLiteResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  Amount withdrawn = 3;
+}
+
+message GetLiteBalanceRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+}
+
+message GetLiteBalanceResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  Amount balance = 3;
+  Amount spent_today = 4;
+}
+
+message CreateAgentReserveRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+  string reserve_id = 3;
+  string agent_id = 4;
+  Amount amount = 5;
+  Amount per_payment = 6;
+  int64 expires_at_unix = 7;
+  repeated string payees = 8;
+  // PIN block encrypted to the payer bank's key, opaque to PSP and switch.
+  bytes encrypted_pin_block = 9;
+}
+
+message CreateAgentReserveResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  Amount remaining = 3;
+}
+
+message ReleaseAgentReserveRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+  string reserve_id = 3;
+}
+
+message ReleaseAgentReserveResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  Amount released = 3;
+}
+
+message GetAgentReserveRequest {
+  Header header = 1;
+  string payer_vpa = 2;
+  string reserve_id = 3;
+}
+
+message GetAgentReserveResponse {
+  Header header = 1;
+  ResponseCode code = 2;
+  Amount remaining = 3;
+  Amount spent = 4;
+  Amount per_payment = 5;
+  int64 expires_at_unix = 6;
+  string agent_id = 7;
+  repeated string payees = 8;
+  string status = 9;
+}

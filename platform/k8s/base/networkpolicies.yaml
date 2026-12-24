@@ -1,0 +1,187 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-ingress }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: banks-from-switches-and-backoffice }
+spec:
+  podSelector: { matchLabels: { openupi/role: bank } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: switch } }
+        - podSelector: { matchLabels: { openupi/role: backoffice } }
+      ports: [{ port: 8081 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: cellrouter-from-psp }
+spec:
+  podSelector: { matchLabels: { openupi/role: router } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: psp } }
+        - podSelector: { matchLabels: { openupi/role: backoffice } } # its health check
+      ports: [{ port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: switches-from-router }
+spec:
+  podSelector: { matchLabels: { openupi/role: switch } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: router } }
+        - podSelector: { matchLabels: { openupi/role: backoffice } } # its health check
+      ports: [{ port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: kafka-from-switches-and-backoffice }
+spec:
+  podSelector: { matchLabels: { openupi/role: broker } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: switch } }
+        - podSelector: { matchLabels: { openupi/role: backoffice } }
+        - podSelector: { matchLabels: { openupi/role: broker } } # the broker's own advertised address
+      ports: [{ port: 9092 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: backoffice-db-from-backoffice }
+spec:
+  podSelector: { matchLabels: { openupi/role: backoffice-db } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: backoffice } }
+        - podSelector: { matchLabels: { openupi/role: backup, openupi/db: backoffice } }
+      ports: [{ port: 5432 }]
+---
+# The PSP's own database (the merchant gateway's orders): only the PSP and its backup reach it. The PSP
+# is the people-facing service, so its database is separate from the back office's and from every cell's.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: psp-db-from-psp }
+spec:
+  podSelector: { matchLabels: { openupi/role: psp-db } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: psp } }
+        - podSelector: { matchLabels: { openupi/role: backup, openupi/db: psp } }
+      ports: [{ port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: cell-1-db-from-its-switch }
+spec:
+  podSelector: { matchLabels: { openupi/role: cell-db, openupi/cell: "1" } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: switch, openupi/cell: "1" } }
+        - podSelector: { matchLabels: { openupi/role: backup, openupi/cell: "1" } }
+      ports: [{ port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: cell-2-db-from-its-switch }
+spec:
+  podSelector: { matchLabels: { openupi/role: cell-db, openupi/cell: "2" } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: switch, openupi/cell: "2" } }
+        - podSelector: { matchLabels: { openupi/role: backup, openupi/cell: "2" } }
+      ports: [{ port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: temporal-from-switches-and-backoffice }
+spec:
+  podSelector: { matchLabels: { openupi/role: workflow } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: switch } }
+        - podSelector: { matchLabels: { openupi/role: backoffice } }
+        - podSelector: { matchLabels: { openupi/role: workflow } } # the server reaches itself by its Service
+      ports: [{ port: 7233 }]
+---
+# The two entry points people use, reachable only through the ingress controller
+# (which terminates TLS, see ingress.yaml) and, for the PSP, from the switches and
+# the back office that call it back. Nothing is open to every pod any more. The
+# controller's namespace varies by distribution: list yours here if it is not one
+# of these (k3s runs traefik in kube-system, the common nginx chart uses ingress-nginx).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: psp-from-ingress-and-callers }
+spec:
+  podSelector: { matchLabels: { openupi/role: psp } }
+  policyTypes: [Ingress]
+  ingress:
+    # The payer page and API, plain, only from the ingress controller.
+    - from:
+        # k3s runs traefik in kube-system next to everything else the cluster runs there,
+        # so that namespace is admitted only for the traefik pods, not as a whole.
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+        - namespaceSelector:
+            matchExpressions: [{ key: kubernetes.io/metadata.name, operator: In, values: [ingress-nginx, traefik, projectcontour] }]
+      ports: [{ port: 9001 }]
+    # The protocol port, mutual TLS and signed, only from the switches and the back office that call it back.
+    - from:
+        - podSelector: { matchLabels: { openupi/role: switch } }
+        - podSelector: { matchLabels: { openupi/role: backoffice } }
+      ports: [{ port: 9000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: console-from-ingress }
+spec:
+  podSelector: { matchLabels: { openupi/role: backoffice } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        # k3s runs traefik in kube-system next to everything else the cluster runs there,
+        # so that namespace is admitted only for the traefik pods, not as a whole.
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+        - namespaceSelector:
+            matchExpressions: [{ key: kubernetes.io/metadata.name, operator: In, values: [ingress-nginx, traefik, projectcontour] }]
+      ports: [{ port: 8090 }]
+---
+# The agent tool server reads the console and submits proposals through it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: console-from-agent }
+spec:
+  podSelector: { matchLabels: { openupi/role: backoffice } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { openupi/role: agent } }
+      ports: [{ port: 8090 }]
+---
+# Metrics have a port of their own. Only a namespace labelled openupi/monitoring=true may read it;
+# none is, until an operator installs Prometheus and labels its namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: metrics-from-monitoring }
+spec:
+  podSelector:
+    matchExpressions: [{ key: openupi/role, operator: In, values: [switch, psp] }]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { openupi/monitoring: "true" } }
+      ports: [{ port: 9464 }]

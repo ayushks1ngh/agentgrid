@@ -1,0 +1,57 @@
+# Two cells behind one router (ADR-004). Use with the base file:
+#   docker compose -f platform/compose/docker-compose.yml -f platform/compose/cells.yml up --build
+# or `make demo-cells`.
+#
+# Cell 1 is the base file's `switch`. Cell 2 is `switch-2` with its OWN
+# Postgres and audit ledger: a cell shares nothing on the payment path. The
+# banks, Kafka and the back office are shared participants: both cells publish
+# to the same txn.events topic and the back office reads them all. The PSP
+# talks only to the router and spreads new transactions over both cells.
+services:
+  postgres-2:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: dev-only, POSTGRES_DB: openupi }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d openupi"], interval: 2s, retries: 30 }
+
+  switch-2:
+    build: { context: ../.., dockerfile: platform/Dockerfile, args: { MODULE: switch, CMD: switchd } }
+    environment:
+      SWITCH_ADDR: ":8080"
+      SWITCH_CELL: "2"
+      SWITCH_ID: "switch-2"
+      SWITCH_LEG_TIMEOUT: "2s"
+      SWITCH_BANKS: "bank-a=http://bank-a:8081,bank-b=http://bank-b:8081"
+      SWITCH_VPAS: "alice@alpha=bank-a:acct-alice:Alice,bob@beta=bank-b:acct-bob:Bob,sunrise-power@beta=bank-b:acct-biller-electricity:Demo Electricity,metro-electric@beta=bank-b:acct-biller-electricity:Demo Electricity,greenfield-energy@beta=bank-b:acct-biller-electricity:Demo Electricity,cityflame-gas@beta=bank-b:acct-biller-gas:Demo Gas,hearth-piped-gas@beta=bank-b:acct-biller-gas:Demo Gas,bluegrid-gas@beta=bank-b:acct-biller-gas:Demo Gas,riverside-water@beta=bank-b:acct-biller-water:Demo Water,metro-water@beta=bank-b:acct-biller-water:Demo Water,clearwell-water@beta=bank-b:acct-biller-water:Demo Water,fibernet-home@beta=bank-b:acct-biller-broadband:Demo Broadband,skylink-broadband@beta=bank-b:acct-biller-broadband:Demo Broadband,lightspeed-isp@beta=bank-b:acct-biller-broadband:Demo Broadband,zing-mobile@beta=bank-b:acct-biller-mobile:Demo Mobile prepaid,orbit-telecom@beta=bank-b:acct-biller-mobile:Demo Mobile prepaid,nova-wireless@beta=bank-b:acct-biller-mobile:Demo Mobile prepaid,dishview-dth@beta=bank-b:acct-biller-dth:Demo DTH,skycast-dth@beta=bank-b:acct-biller-dth:Demo DTH,tatva-play@beta=bank-b:acct-biller-dth:Demo DTH,alpha-card@beta=bank-b:acct-biller-creditcard:Demo Credit card,summit-card@beta=bank-b:acct-biller-creditcard:Demo Credit card,harbor-card@beta=bank-b:acct-biller-creditcard:Demo Credit card,tollpass-fastag@beta=bank-b:acct-biller-fastag:Demo FASTag,highway-fastag@beta=bank-b:acct-biller-fastag:Demo FASTag,expressway-fastag@beta=bank-b:acct-biller-fastag:Demo FASTag"
+      POSTGRES_URL: "postgres://postgres:dev-only@postgres-2:5432/openupi"
+      KAFKA_BROKERS: "redpanda:9092"
+      AUDIT_PATH: "/data/audit.log"
+      # SWITCH_RISK_RULES= (empty) turns the rules off, for tests that send many payments from one payer.
+      RISK_RULES_PATH: "${SWITCH_RISK_RULES-/config/risk-rules.json}"
+      RISK_RULES_RELOAD: "1s"
+      SWITCH_PSPS: "alpha=psp-alpha,beta=psp-alpha"
+      SWITCH_PSP_URLS: "psp-alpha=http://psp-alpha:9000"
+      WORKFLOW_ENGINE: "${WORKFLOW_ENGINE:-local}"
+      TEMPORAL_ADDRESS: "temporal:7233"
+      RECOVERY_GIVE_UP_AFTER: "${RECOVERY_GIVE_UP_AFTER:-15m}"
+    volumes: ["switch-2-audit:/data", "../config:/config:ro"]
+    ports: ["127.0.0.1:${SWITCH2_PORT:-18092}:8080"]
+    depends_on:
+      postgres-2: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  cellrouter:
+    build: { context: ../.., dockerfile: platform/Dockerfile, args: { MODULE: switch, CMD: cellrouterd } }
+    environment:
+      ROUTER_ADDR: ":8080"
+      CELLS: "1=http://switch:8080,2=http://switch-2:8080"
+    ports: ["127.0.0.1:${ROUTER_PORT:-18093}:8080"]
+    depends_on: [switch, switch-2]
+
+  psp-alpha:
+    environment:
+      SWITCH_URL: "http://cellrouter:8080"
+      SWITCH_CELLS: "1,2"
+    depends_on: [cellrouter]
+
+volumes:
+  switch-2-audit:

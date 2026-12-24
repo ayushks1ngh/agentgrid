@@ -1,0 +1,51 @@
+{
+  "name": "agentgrid",
+  "version": "0.2.0",
+  "description": "Agentgrid SDK: create orders, read them, refund, verify signed webhooks, and let AI agents pay from a bank-held reserve, with AP2, x402 v2, LangChain and Vercel AI SDK support. No dependencies.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./agent": {
+      "types": "./agent.d.ts",
+      "default": "./agent.js"
+    },
+    "./ai": {
+      "types": "./ai.d.ts",
+      "default": "./ai.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "LICENSE",
+    "agent.js",
+    "agent.d.ts",
+    "ai.js",
+    "ai.d.ts"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ayushks1ngh/agentgrid-sdk.git",
+    "directory": "node"
+  },
+  "homepage": "https://github.com/ayushks1ngh/agentgrid-sdk/tree/main/node",
+  "bugs": {
+    "url": "https://github.com/ayushks1ngh/agentgrid-sdk/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

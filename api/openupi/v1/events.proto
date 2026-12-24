@@ -1,0 +1,92 @@
+syntax = "proto3";
+
+package openupi.v1;
+
+import "google/protobuf/timestamp.proto";
+import "openupi/v1/common.proto";
+
+option go_package = "github.com/ayushks1ngh/npci/api/gen/openupi/v1;openupiv1";
+
+// Topics the switch publishes to. Keyed by txn_id unless noted.
+//
+//	txn.events        TxnEvent       every state change (ADR-009)
+//	settlement.cycle  CycleClosed    keyed by cycle id
+//	txn.attention     TxnAttention   a payment nobody can resolve (ADR-020)
+//
+// Consumers must tolerate duplicates: delivery is at least once. The pair
+// (txn_id, seq) identifies an event.
+
+// TxnEvent is one state transition of a transaction. It carries no VPAs, names
+// or PINs, only what settlement, reconciliation and notification need.
+message TxnEvent {
+  string txn_id = 1;
+  // Position of this event within the transaction, starting at 1.
+  int64 seq = 2;
+  TxnState from = 3;
+  TxnState to = 4;
+  // The state machine event that caused it, for example "CREDIT_CONFIRMED".
+  string trigger = 5;
+  ResponseCode code = 6;
+  google.protobuf.Timestamp at = 7;
+  Amount amount = 8;
+  string remitter_bank = 9;
+  string beneficiary_bank = 10;
+  // Participant that submitted the payment, so the outcome can be pushed back.
+  string psp_id = 11;
+  // The AI agent that asked for the payment, when it was paid from the agent's
+  // reserve at the payer's bank (ADR-087, ADR-093). Empty for every other payment.
+  string agent_id = 12;
+}
+
+// BankPosition is a bank's net position in one settlement cycle, in minor
+// units. Positive: the bank is owed money. Negative: the bank owes money. The
+// positions of a cycle always sum to zero.
+message BankPosition {
+  string bank_id = 1;
+  int64 net_minor = 2;
+}
+
+// CycleClosed is published on settlement.cycle when a cycle's positions are final.
+message CycleClosed {
+  string cycle_id = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+  repeated BankPosition positions = 4;
+  int64 txn_count = 5;
+  // Sum of the amounts of the transactions in the cycle, before netting.
+  int64 gross_minor = 6;
+  // Where the settlement file was written.
+  string file_key = 7;
+  // SHA-256 of the settlement file, hex encoded.
+  string file_sha256 = 8;
+  google.protobuf.Timestamp closed_at = 9;
+}
+
+// Adjustment moves money between banks outside a payment, for example a
+// chargeback after a dispute. It is included in the next open cycle.
+// Published on settlement.adjustment, keyed by adjustment id.
+message Adjustment {
+  // Unique and stable: a repeat with the same id is ignored.
+  string adjustment_id = 1;
+  // The bank that pays and the bank that is paid.
+  string from_bank = 2;
+  string to_bank = 3;
+  Amount amount = 4;
+  // What it is for, for example "dispute D-123".
+  string reference = 5;
+  google.protobuf.Timestamp at = 6;
+}
+
+// TxnAttention says a payment has stayed unresolved past the switch's give-up
+// time, or that the banks disagree about it, so a person has to look. It is
+// repeated while the problem lasts and the back office treats a repeat as the
+// same exception. It carries the reason in words and never a VPA, name or PIN.
+message TxnAttention {
+  string txn_id = 1;
+  // Where the payment is stuck.
+  TxnState state = 2;
+  string reason = 3;
+  google.protobuf.Timestamp at = 4;
+  // The cell that owns the payment.
+  uint32 cell = 5;
+}

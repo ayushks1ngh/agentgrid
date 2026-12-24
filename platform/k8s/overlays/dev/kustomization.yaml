@@ -1,0 +1,44 @@
+# Development: both cells, with throwaway secrets. NOT for any shared or
+# production cluster. Render with:
+#   kubectl kustomize --load-restrictor=LoadRestrictionsNone platform/k8s/overlays/dev
+# (the flag lets the risk rules come from platform/config/risk-rules.json, the
+# same file Compose uses).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: openupi
+resources:
+  - ../../base
+  - ../../cells/cell-1
+  - ../../cells/cell-2
+generatorOptions:
+  disableNameSuffixHash: true # a changed rules file must reach running pods, which reload it
+configMapGenerator:
+  - name: risk-rules
+    files: [risk-rules.json=../../../config/risk-rules.json]
+  - name: runbooks
+    files: [runbooks.json=../../../config/runbooks.json]
+  - name: agent-policy
+    files: [agent-policy.json=../../../config/agent-policy.dev.json]
+secretGenerator:
+  # The agent tool server (development credentials; their hashes are in the policy file).
+  - { name: agent-console-tokens, literals: [read=dev-read-token, propose=dev-propose-token] }
+  - { name: agent-credentials, literals: [triage=dev-triage-token, sre=dev-sre-token, onboarder=dev-onboarder-token] }
+  # Two people of the console, for trying two-person rules (hashes of dev-alice-token and dev-bob-token).
+  - { name: admin-users, files: [users.json=../../../config/admin-users.dev.json] }
+  # Development only: a real deployment creates this Secret itself and gives the same key to whoever runs evalrun.
+  - { name: eval-signing, literals: [key=dev-eval-signing-key] }
+  # Development only: the token the console uses to read the PSP's shop summary.
+  - { name: gateway-ops, literals: [token=dev-gateway-ops-token] }
+  - { name: demo-pin, literals: [pin=1234] }
+  - { name: pg-password, literals: [password=dev-only] }
+  - { name: db-url-1, literals: ["url=postgres://postgres:dev-only@postgres-1:5432/openupi"] }
+  - { name: db-url-2, literals: ["url=postgres://postgres:dev-only@postgres-2:5432/openupi"] }
+  - { name: db-url-psp, literals: ["url=postgres://postgres:dev-only@postgres-psp:5432/openupi"] }
+  # One development shop (its key is dev-shop-key; only the hash is in the file), for trying the gateway.
+  - { name: psp-merchants, files: [merchants.json=../../../config/merchants.dev.json] }
+  - { name: db-url-backoffice, literals: ["url=postgres://postgres:dev-only@postgres-backoffice:5432/openupi"] }
+patches:
+  # k3s ships traefik; other clusters name their own class.
+  - target: { kind: Ingress, name: entry }
+    patch: |-
+      - { op: add, path: /spec/ingressClassName, value: traefik }

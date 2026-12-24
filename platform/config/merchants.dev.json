@@ -1,0 +1,17 @@
+[
+  {
+    "id": "dev-shop",
+    "name": "Dev Shop",
+    "vpa": "bob@beta",
+    "keySha256": "287ddf9115209b443b81c39690ccf5fae4240dbcd3c6fb04d130a5ae52de6adf"
+  },
+  {
+    "id": "dev-shop-branded",
+    "name": "Dev Shop (branded example)",
+    "vpa": "bob@beta",
+    "keySha256": "aeb02802b57314c9b3e128608402cefbae2e4f99357ec1d60c518244ab4ca556",
+    "brandName": "Teal Goods",
+    "brandColor": "#0f766e",
+    "logoUrl": "https://example.com/logo.png"
+  }
+]

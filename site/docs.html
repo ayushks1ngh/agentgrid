@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#08090b">
+<title>Agentgrid Docs</title>
+<meta name="description" content="Learn to accept UPI payments with Agentgrid and to let AI agents pay within limits a person sets at their bank.">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="/agentgrid.md" title="Agentgrid for agents">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/docs.css?v=2">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-agent" viewBox="0 0 16 16"><rect x="3" y="5" width="10" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 2.5V5M6 9h.01M10 9h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-shop" viewBox="0 0 16 16"><path d="M2.5 6.5h11l-1 7h-9zM5.5 6.5V5a2.5 2.5 0 0 1 5 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+  <symbol id="i-code" viewBox="0 0 16 16"><path d="M6 4.5 2.5 8 6 11.5M10 4.5 13.5 8 10 11.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-book" viewBox="0 0 16 16"><path d="M3 3h4.5A1.5 1.5 0 0 1 9 4.5V13a1.5 1.5 0 0 0-1.5-1.5H3zM13 3H10.5A1.5 1.5 0 0 0 9 4.5V13a1.5 1.5 0 0 1 1.5-1.5H13z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="top">
+  <button class="menu-btn" id="menu-btn" type="button" aria-label="Open the docs menu" aria-expanded="false" aria-controls="side">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+  </button>
+  <a class="brand" href="/" aria-label="Agentgrid home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#eceef1"/><g fill="#08090b"><circle cx="10" cy="10" r="2.4"/><circle cx="22" cy="10" r="2.4"/><circle cx="10" cy="22" r="2.4"/></g><circle cx="22" cy="22" r="3.2" fill="#5eea9d"/><path d="M10 10h12M10 10v12M22 10v9M10 22h9" stroke="#08090b" stroke-width="1.6"/></svg>
+    Agentgrid<span class="tag">DOCS</span>
+  </a>
+  <nav class="tabs-top" aria-label="Docs sections">
+    <a href="#overview" aria-current="page">Get started</a>
+    <a href="#agent-setup">Agents</a>
+    <a href="#accept">Shops</a>
+    <a href="#sdks">SDKs</a>
+    <a href="https://app.agentgrid.site/docs">API reference</a>
+  </nav>
+  <span class="grow"></span>
+  <label class="search">
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <input id="q" type="search" placeholder="Search…" aria-label="Search the docs" autocomplete="off">
+    <kbd>/</kbd>
+  </label>
+  <a class="btn ghost signin" href="https://app.agentgrid.site/login">Sign in to console</a>
+  <a class="btn solid pill" href="https://app.agentgrid.site/login#signup">Create account</a>
+</header>
+
+<div class="layout">
+  <nav class="side" id="side" aria-label="Docs">
+    <h4><svg aria-hidden="true"><use href="#i-home"/></svg>Get started</h4>
+    <a href="#overview">Overview</a>
+    <a href="#quickstart">Shop quickstart</a>
+    <a href="#sandbox">Sandbox and test mode</a>
+
+    <h4><svg aria-hidden="true"><use href="#i-agent"/></svg>Agents</h4>
+    <a href="#agent-setup">Set up your agent</a>
+    <a href="#agent-rules">The rules agents pay by</a>
+    <a href="#mcp-tools">MCP tools</a>
+    <a href="#signed">Signed requests</a>
+    <a href="#x402">Pay per call (HTTP 402)</a>
+    <a href="#tokens">One-time payment tokens</a>
+
+    <h4><svg aria-hidden="true"><use href="#i-book"/></svg>Protocols</h4>
+    <a href="#ap2">AP2 mandates</a>
+    <a href="#x402v2">x402 version 2</a>
+    <a href="#acp">ACP checkout</a>
+    <a href="#frameworks">LangChain and Vercel AI SDK</a>
+
+    <h4><svg aria-hidden="true"><use href="#i-shop"/></svg>Shops</h4>
+    <a href="#accept">Accept payments</a>
+    <a href="#webhooks">Webhooks</a>
+    <a href="#links">Links and GST invoices</a>
+    <a href="#refunds">Refunds</a>
+    <a href="#shop-agents">Keys for your own agents</a>
+
+    <h4><svg aria-hidden="true"><use href="#i-code"/></svg>SDKs</h4>
+    <a href="#sdks">Node, Python, Go, PHP, Java</a>
+
+    <h4><svg aria-hidden="true"><use href="#i-book"/></svg>Reference</h4>
+    <a class="ext" href="https://app.agentgrid.site/docs">API reference</a>
+    <a class="ext" href="https://app.agentgrid.site/openapi.json">OpenAPI</a>
+    <a class="ext" href="/agentgrid.md">agentgrid.md</a>
+    <a class="ext" href="https://app.agentgrid.site/status">Status</a>
+  </nav>
+
+  <main id="main" tabindex="-1">
+    <div class="inner">
+
+      <div class="hero" id="overview">
+        <div>
+          <h1>Agentgrid Docs</h1>
+          <p>Accept UPI payments in your shop, and let AI agents pay on a person's behalf, within limits that person sets at their own bank.</p>
+          <div class="links">
+            <a href="#quickstart">Shop quickstart</a>
+            <a href="#agent-setup">Set up an agent</a>
+            <a href="https://app.agentgrid.site/docs">API reference</a>
+          </div>
+        </div>
+        <div class="prompt">
+          <div class="prompt-head" role="tablist" aria-label="Set up with">
+            <button role="tab" type="button" aria-selected="true" data-p="agent">Agent prompt</button>
+            <button role="tab" type="button" aria-selected="false" data-p="cli" tabindex="-1">CLI</button>
+            <button class="copy" type="button" id="prompt-copy">
+              <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 10.5V3.5A1 1 0 0 1 4 2.5h7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+              <span>Copy prompt</span>
+            </button>
+          </div>
+          <pre id="prompt-text" aria-live="polite">Set me up to pay with Agentgrid. Fetch <a href="/agentgrid.md">https://agentgrid.site/agentgrid.md</a> and follow it.</pre>
+        </div>
+      </div>
+
+      <section class="block" aria-labelledby="sb-h">
+        <header><h2 id="sb-h">Start building</h2><p>Everything runs in the sandbox first: demo banks, no real money.</p></header>
+        <div class="cards">
+          <a class="card wide" href="#accept">
+            <span class="lab"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M7 7h2v2H7zM11 7h2v2h-2zM7 11h2v2H7zM11 11h2v2h-2z"/></svg>Payments</span>
+            <span><b>Accept UPI payments</b><span class="d">Orders, a hosted checkout with a QR, and signed webhooks when money arrives.</span></span>
+            <span class="pills"><span class="pill" data-go="#quickstart">Quickstart →</span><span class="pill" data-go="#webhooks">Webhooks →</span></span>
+          </a>
+          <a class="card" href="#agent-rules">
+            <span class="lab"><svg viewBox="0 0 20 20"><rect x="3" y="6" width="14" height="10" rx="2"/><path d="M7 6V4.5h6V6M10 10v2"/></svg>Agent reserves</span>
+            <b>Give an agent a budget</b><span class="d">The payer blocks an amount at their bank for one agent, with a cap and an end date.</span>
+          </a>
+          <a class="card" href="#signed">
+            <span class="lab"><svg viewBox="0 0 20 20"><circle cx="7" cy="10" r="3.5"/><path d="M10.5 10H17M14.5 10v3"/></svg>Agent identity</span>
+            <b>Sign every request</b><span class="d">Ed25519 keys, published at /.well-known/agent-keys. Replays are refused.</span>
+          </a>
+          <a class="card" href="#x402">
+            <span class="lab"><svg viewBox="0 0 20 20"><path d="M3 10h4l2-5 2 10 2-5h4"/></svg>Pay per call</span>
+            <b>Answer HTTP 402</b><span class="d">An API names its price; the agent pays from its reserve and retries with a receipt.</span>
+          </a>
+          <a class="card" href="#tokens">
+            <span class="lab"><svg viewBox="0 0 20 20"><path d="M3 6h14l-1.5 9h-11zM7 6V4.5h6V6"/></svg>Agent checkout</span>
+            <b>Pay a shop order</b><span class="d">Pay a checkout in one call, or hand the shop a one-time token for one exact amount.</span>
+          </a>
+          <a class="card" href="#mcp-tools">
+            <span class="lab"><svg viewBox="0 0 20 20"><path d="M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v2"/></svg>MCP</span>
+            <b>Connect any agent</b><span class="d">One command adds the payment tools to Claude or any MCP client.</span>
+          </a>
+          <a class="card" href="#links">
+            <span class="lab"><svg viewBox="0 0 20 20"><path d="M5 2.5h6.5L15 6v11.5H5zM11.5 2.5V6H15M7.5 10h5M7.5 13h5"/></svg>Invoices</span>
+            <b>Send GST invoices</b><span class="d">Gapless numbers, tax per line and a pay link on each, in eight languages.</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="sdk-h" id="sdks">
+        <header><h2 id="sdk-h">SDKs</h2><p>Five languages, all passing the same shared test cases.</p></header>
+        <div>
+          <div class="sdks">
+            <a class="sdk" href="#sdk-code" data-sdk="node"><i>JS</i>Node and TypeScript</a>
+            <a class="sdk" href="#sdk-code" data-sdk="python"><i>PY</i>Python</a>
+            <a class="sdk" href="#sdk-code" data-sdk="go"><i>GO</i>Go</a>
+            <a class="sdk" href="#sdk-code" data-sdk="php"><i>PHP</i>PHP</a>
+            <a class="sdk" href="#sdk-code" data-sdk="java"><i>JV</i>Java</a>
+            <a class="sdk" href="#agent-setup"><i>MCP</i>MCP for agents</a>
+          </div>
+          <div class="code" id="sdk-code">
+            <div class="code-tabs" role="tablist" aria-label="Language">
+              <button role="tab" type="button" aria-selected="true" data-lang="node">Node</button>
+              <button role="tab" type="button" aria-selected="false" data-lang="python" tabindex="-1">Python</button>
+              <button role="tab" type="button" aria-selected="false" data-lang="go" tabindex="-1">Go</button>
+              <button role="tab" type="button" aria-selected="false" data-lang="php" tabindex="-1">PHP</button>
+              <button role="tab" type="button" aria-selected="false" data-lang="java" tabindex="-1">Java</button>
+            </div>
+            <div class="bar"><span id="sdk-install">npm install agentgrid</span><button type="button" data-copy="sdk-install">Copy</button></div>
+            <pre><code id="sdk-sample"></code></pre>
+          </div>
+        </div>
+      </section>
+
+      <article class="doc">
+
+        <section id="quickstart">
+          <p class="kicker">Get started</p>
+          <h2>Shop quickstart</h2>
+          <p>Take your first test payment in about five minutes. You need no shop id and no API key to begin: signing up makes a sandbox shop for you.</p>
+          <ol class="steps">
+            <li><strong>Sign up</strong>Create an account at <a href="https://app.agentgrid.site/login#signup">app.agentgrid.site</a> with your email or Google. You get a sandbox shop, and the welcome questions name it.</li>
+            <li><strong>Make a test key</strong>In the console, open <b>API keys</b> and choose <b>New test key</b>. It starts with <code>gk_test_</code> and is shown once, so copy it into your server's settings.</li>
+            <li><strong>Create an order</strong>From your server, never from the browser:
+              <div class="code"><div class="bar"><span>curl</span><button type="button" data-copy>Copy</button></div><pre><code>curl https://app.agentgrid.site/gw/v1/orders \
+  -H "Authorization: Bearer $AGENTGRID_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"orderId":"ORD-1001","amount":"499.00","note":"T-shirt"}'</code></pre></div>
+              The answer has a <code>checkoutUrl</code>. Send your customer there.</li>
+            <li><strong>Pay it</strong>On the checkout, pay as <code>success@sandbox</code> with PIN <code>1234</code>. The order turns <b>PAID</b>, and your webhook is called.</li>
+            <li><strong>Confirm before you ship</strong>Read <code>GET /gw/v1/orders/{id}</code> or trust a verified webhook. Never trust the customer's browser.</li>
+          </ol>
+          <div class="note"><b>Tip</b><span>The same <code>orderId</code> and amount always give back the same order, so a retry after a timeout is always safe.</span></div>
+        </section>
+
+        <section id="sandbox">
+          <p class="kicker">Get started</p>
+          <h2>Sandbox and test mode</h2>
+          <p>A new shop is a <strong>sandbox shop</strong>. Every request runs through the simulator, whatever the key says. To go live, open <b>Go live</b> in the console and send the business's details and settlement account; live keys open once an operator approves them. In the sandbox you can make the network behave the way you need to test:</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Pay as (PIN 1234)</th><th>What happens</th></tr></thead>
+            <tbody>
+              <tr><td><code>success@sandbox</code></td><td>The payment succeeds.</td></tr>
+              <tr><td><code>decline@sandbox</code></td><td>The payer's bank declines it.</td></tr>
+              <tr><td><code>nofunds@sandbox</code></td><td>Fails for lack of money.</td></tr>
+              <tr><td><code>slow@sandbox</code></td><td>Stays <b>PROCESSING</b> for about ten seconds, then turns <b>PAID</b>.</td></tr>
+              <tr><td><code>deemed@sandbox</code></td><td>The bank's reply is lost: the payment is <b>DEEMED</b> and stays processing, never failed, until it is settled.</td></tr>
+            </tbody>
+          </table></div>
+          <p>Test orders never reach the payment network, and test webhooks can be streamed to your machine while you build.</p>
+        </section>
+
+        <section id="agent-setup">
+          <p class="kicker">Agents</p>
+          <h2>Set up your agent</h2>
+          <p>A person, the <strong>payer</strong>, lets an AI agent spend for them. They register the agent in their payer app and approve a <strong>reserve</strong> with their UPI PIN: an amount their bank blocks for that agent alone. The agent never sees the PIN.</p>
+          <ol class="steps">
+            <li><strong>The payer registers the agent</strong>They name it, set the reserve, a per-payment cap, an end date and, if they like, the only payees it may pay. They get a one-time access token starting <code>aat_</code>.</li>
+            <li><strong>Connect the agent over MCP</strong>Run this once, with that token:
+              <div class="code"><div class="bar"><span>terminal</span><button type="button" data-copy>Copy</button></div><pre><code>claude mcp add --transport http agentgrid-pay https://app.agentgrid.site/agent/mcp \
+  --header "Authorization: Bearer aat_..."</code></pre></div></li>
+            <li><strong>Let it read the rules</strong>Point the agent at <a href="/agentgrid.md">agentgrid.md</a>. It is the same guide as this section, in one file an agent can read before its first payment.</li>
+          </ol>
+        </section>
+
+        <section id="agent-rules">
+          <p class="kicker">Agents</p>
+          <h2>The rules agents pay by</h2>
+          <ul>
+            <li><strong>No PIN, ever.</strong> The payer entered it once, at their bank, when they gave the agent its reserve.</li>
+            <li><strong>The payer's bank checks every payment.</strong> A payment outside the reserve is refused. The agent should tell the person, not try to get around it.</li>
+            <li><strong>Some purchases wait for the payer.</strong> Above the per-payment cap, or to a payee the agent may not pay, the answer is <code>NEEDS_APPROVAL</code>. The agent tells the person, then checks later.</li>
+            <li><strong>A new idempotency key for every purchase.</strong> The same key is reused only to retry that purchase, so it can never be paid twice.</li>
+            <li><strong>The payer can stop the agent at any time.</strong> Its credentials stop working at once.</li>
+          </ul>
+          <div class="note"><b>Good practice</b><span>Before paying, the agent says what it is buying, from whom and for how much, and keeps the receipt.</span></div>
+        </section>
+
+        <section id="mcp-tools">
+          <p class="kicker">Agents</p>
+          <h2>MCP tools</h2>
+          <p>Amounts are written as rupees, such as <code>"49.00"</code>, and returned in paise.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>reserve_status</code></td><td>How much is left, the per-payment cap, the allowed payees and the end date.</td></tr>
+              <tr><td><code>pay</code></td><td>Pay a UPI address: <code>to</code>, <code>amount</code>, <code>note</code>, <code>idempotencyKey</code>.</td></tr>
+              <tr><td><code>pay_order</code></td><td>Pay a shop's checkout order by its id (<code>order_…</code>, from the checkout link).</td></tr>
+              <tr><td><code>pay_api_call</code></td><td>Pay an API that answered HTTP 402. See <a href="#x402">pay per call</a>.</td></tr>
+              <tr><td><code>make_payment_token</code></td><td>A one-time token for one payee and one exact amount, valid up to 60 minutes.</td></tr>
+              <tr><td><code>approval_status</code></td><td>Whether the payer approved a purchase that was waiting for them.</td></tr>
+            </tbody>
+          </table></div>
+        </section>
+
+        <section id="signed">
+          <p class="kicker">Agents</p>
+          <h2>Signed requests</h2>
+          <p>For a stronger tie between the agent and its key, the agent holds an Ed25519 key, the payer registers its public key, and the agent signs every HTTP request with these headers:</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Header</th><th>Value</th></tr></thead>
+            <tbody>
+              <tr><td><code>Agent-Id</code></td><td>The agent's id from the payer app.</td></tr>
+              <tr><td><code>Agent-Timestamp</code></td><td>Unix seconds, within 5 minutes of now.</td></tr>
+              <tr><td><code>Agent-Nonce</code></td><td>16 to 64 characters, never reused.</td></tr>
+              <tr><td><code>Agent-Signature</code></td><td>Ed25519 over the six lines below, base64url.</td></tr>
+            </tbody>
+          </table></div>
+          <p>The signature covers exactly these six lines, joined by <code>\n</code>:</p>
+          <div class="code"><div class="bar"><span>signed text</span><button type="button" data-copy>Copy</button></div><pre><code>agentgrid-v1
+&lt;METHOD&gt;
+&lt;path&gt;
+&lt;timestamp&gt;
+&lt;nonce&gt;
+&lt;hex SHA-256 of the body&gt;</code></pre></div>
+          <h3>Endpoints</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Request</th><th>Does</th></tr></thead>
+            <tbody>
+              <tr><td><code>POST /agent/v1/pay</code></td><td>Pay a UPI address.</td></tr>
+              <tr><td><code>POST /agent/v1/checkout</code></td><td>Pay a shop order.</td></tr>
+              <tr><td><code>POST /agent/v1/x402/pay</code></td><td>Pay an HTTP 402 request.</td></tr>
+              <tr><td><code>POST /agent/v1/tokens</code></td><td>Make a one-time payment token.</td></tr>
+              <tr><td><code>GET /agent/v1/reserve</code></td><td>Read the reserve.</td></tr>
+              <tr><td><code>GET /agent/v1/approvals/{id}</code></td><td>Read an approval.</td></tr>
+            </tbody>
+          </table></div>
+          <p>Active agent keys, and the key that seals receipts and evidence (<code>psp-records</code>), are published at <code>/.well-known/agent-keys</code>.</p>
+        </section>
+
+        <section id="x402">
+          <p class="kicker">Agents</p>
+          <h2>Pay per call (HTTP 402)</h2>
+          <p>An API can charge per request by answering <code>402 Payment Required</code> with its price:</p>
+          <div class="code"><div class="bar"><span>402 response body</span><button type="button" data-copy>Copy</button></div><pre><code>{ "payTo": "api@bank", "amount": "0.50", "resource": "https://api.example/v1/search", "nonce": "…" }</code></pre></div>
+          <ol class="steps">
+            <li><strong>Pay it</strong>Call <code>pay_api_call</code> (or <code>POST /agent/v1/x402/pay</code>) with <code>payTo</code>, <code>amount</code>, <code>resource</code> and <code>nonce</code>.</li>
+            <li><strong>Retry with the receipt</strong>Repeat the original request with the returned <code>xPaymentHeader</code> as <code>X-Payment</code>.</li>
+          </ol>
+          <p>Paying again for the same resource and nonce never charges twice.</p>
+        </section>
+
+        <section id="tokens">
+          <p class="kicker">Agents</p>
+          <h2>One-time payment tokens</h2>
+          <p>When a shop's checkout asks for a token rather than a payment, the agent makes one with <code>make_payment_token</code>. It works for one payee, for one exact amount, once, and for at most 60 minutes. The shop sees a verified agent badge on the order, and its webhooks mark the order as paid by an agent.</p>
+        </section>
+
+        <section id="ap2">
+          <p class="kicker">Protocols</p>
+          <h2>AP2 mandates</h2>
+          <p>Agentgrid speaks the mandate format of Google's <a href="https://github.com/google-agentic-commerce/AP2" rel="noopener">Agent Payments Protocol</a>. Every signature is EdDSA by the PSP's record key, published as <code>psp-records</code> at <code>/.well-known/agent-keys</code>.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Mandate</th><th>On Agentgrid</th></tr></thead>
+            <tbody>
+              <tr><td><code>CartMandate</code></td><td>Any open order, from <code>GET /gw/v1/public/orders/{id}/ap2-cart</code>. <code>merchant_authorization</code> is a JWT whose <code>cart_hash</code> covers the cart. It lasts 15 minutes.</td></tr>
+              <tr><td><code>PaymentMandate</code></td><td>What the agent gets back from <code>POST /agent/v1/ap2/pay</code>. <code>user_authorization</code> is the PSP's attestation that the payer approved the reserve with their UPI PIN, over the cart and payment hashes.</td></tr>
+              <tr><td><code>IntentMandate</code></td><td>The agent's reserve, from <code>GET /agent/v1/ap2/intent</code>: what it may spend, where and until when.</td></tr>
+            </tbody>
+          </table></div>
+          <div class="code"><div class="bar"><span>Node</span><button type="button" data-copy>Copy</button></div><pre><code>const cart = await (await fetch(`${psp}/gw/v1/public/orders/${orderId}/ap2-cart`)).json();
+const { payment_mandate } = await agent.payCartMandate(cart);
+verifyPspJwt(payment_mandate.user_authorization, await pspRecordKey(psp));</code></pre></div>
+          <div class="note"><b>Note</b><span>On UPI, the payer's consent is the reserve their bank holds. So <code>user_authorization</code> is signed by Agentgrid, not by a wallet credential on the payer's device.</span></div>
+        </section>
+
+        <section id="x402v2">
+          <p class="kicker">Protocols</p>
+          <h2>x402 version 2</h2>
+          <p>Agentgrid is a facilitator for <a href="https://github.com/coinbase/x402" rel="noopener">x402</a> v2 on a fiat network: scheme <code>exact</code>, network <code>upi:in</code>, asset <code>INR</code>, the amount in paise and <code>payTo</code> a UPI address.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Request</th><th>Does</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /x402/v2/supported</code></td><td>The kinds this facilitator settles.</td></tr>
+              <tr><td><code>POST /x402/v2/verify</code></td><td>Checks a payment payload against your requirements. It reads only and spends nothing.</td></tr>
+              <tr><td><code>POST /x402/v2/settle</code></td><td>Pays from the agent's reserve, once. The <code>transaction</code> is the UPI transaction id, and settling again returns the same answer.</td></tr>
+              <tr><td><code>POST /agent/v1/x402/v2/authorize</code></td><td>For the agent: turns a 402's <code>PAYMENT-REQUIRED</code> into the <code>PAYMENT-SIGNATURE</code> value.</td></tr>
+            </tbody>
+          </table></div>
+          <div class="code"><div class="bar"><span>Your API's 402, in the PAYMENT-REQUIRED header (base64)</span><button type="button" data-copy>Copy</button></div><pre><code>{ "x402Version": 2,
+  "accepts": [{ "scheme": "exact", "network": "upi:in", "asset": "INR",
+                "amount": "50", "payTo": "api@yourbank", "maxTimeoutSeconds": 60 }] }</code></pre></div>
+          <p>The payload is a one-time agent token for exactly that payee and amount. Agents using <code>fetchPaying</code> in the Node SDK handle both x402 v2 and Agentgrid's own 402 without extra code.</p>
+        </section>
+
+        <section id="acp">
+          <p class="kicker">Protocols</p>
+          <h2>ACP checkout</h2>
+          <p>The merchant side of the Agentic Commerce Protocol's checkout, from OpenAI and Stripe, served from your catalogue. Give the agent platform a restricted key with <code>orders:write</code>.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Request</th><th>Does</th></tr></thead>
+            <tbody>
+              <tr><td><code>POST /gw/v1/acp/checkout_sessions</code></td><td>Starts a session from <code>items: [{id, quantity}]</code>: your product ids, with GST per line. Amounts are in paise and the currency is <code>inr</code>. <code>Idempotency-Key</code> is honoured.</td></tr>
+              <tr><td><code>GET</code> or <code>POST /gw/v1/acp/checkout_sessions/{id}</code></td><td>Reads or updates the session.</td></tr>
+              <tr><td><code>POST …/{id}/complete</code></td><td>Pays with <code>payment_data: {token, provider: "agentgrid"}</code>, where the token is the agent's one-time token for your shop and the total. It makes your order and returns the completed session.</td></tr>
+              <tr><td><code>POST …/{id}/cancel</code></td><td>Cancels an open session.</td></tr>
+            </tbody>
+          </table></div>
+        </section>
+
+        <section id="frameworks">
+          <p class="kicker">Protocols</p>
+          <h2>LangChain and Vercel AI SDK</h2>
+          <p>Give an agent built with either framework its payment tools in one line. The SDK has no dependencies: you pass in the framework's own helpers.</p>
+          <div class="code"><div class="bar"><span>Vercel AI SDK</span><button type="button" data-copy>Copy</button></div><pre><code>import { tool, jsonSchema, generateText } from 'ai';
+import { AgentClient } from 'agentgrid/agent';
+import { vercelTools } from 'agentgrid/ai';
+
+const agent = new AgentClient({ baseUrl: 'https://app.agentgrid.site', agentId, key });
+await generateText({ model, tools: vercelTools(agent, { tool, jsonSchema }), prompt });</code></pre></div>
+          <div class="code"><div class="bar"><span>LangChain (Python)</span><button type="button" data-copy>Copy</button></div><pre><code>from agentgrid_pay import AgentClient, langchain_tools
+
+agent = AgentClient("https://app.agentgrid.site", agent_id, key)
+tools = langchain_tools(agent)   # pip install "agentgrid-pay[langchain]"</code></pre></div>
+          <p>The tools are <code>reserve_status</code>, <code>pay</code>, <code>pay_order</code>, <code>pay_cart_mandate</code>, <code>make_payment_token</code> and <code>approval_status</code>. In Node there is also <code>fetch_paid_api</code>, and LangChain.js uses <code>langchainTools(agent, { tool })</code>. The Go, PHP and Java SDKs have the same <code>AgentClient</code>.</p>
+        </section>
+
+        <section id="accept">
+          <p class="kicker">Shops</p>
+          <h2>Accept payments</h2>
+          <p>An <strong>order</strong> is one amount you want paid. Create it from your server with your key; each order gets a hosted checkout with a UPI QR that every UPI app reads.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Request</th><th>Does</th></tr></thead>
+            <tbody>
+              <tr><td><code>POST /gw/v1/orders</code></td><td>Make an order. The same <code>orderId</code> and amount give back the same order.</td></tr>
+              <tr><td><code>GET /gw/v1/orders/{id}</code></td><td>Read an order. Confirm payment here before you ship.</td></tr>
+              <tr><td><code>GET /gw/v1/orders</code></td><td>List orders.</td></tr>
+              <tr><td><code>POST /gw/v1/orders/{id}/cancel</code></td><td>Cancel an order nobody has started paying.</td></tr>
+              <tr><td><code>GET /gw/v1/shop/qr</code></td><td>Your shop's static UPI QR, for the counter.</td></tr>
+            </tbody>
+          </table></div>
+          <p>Send your key as <code>Authorization: Bearer &lt;key&gt;</code>. Every request and its fields are in the <a href="https://app.agentgrid.site/docs">API reference</a>, where you can also try them with a test key.</p>
+        </section>
+
+        <section id="webhooks">
+          <p class="kicker">Shops</p>
+          <h2>Webhooks</h2>
+          <p>Set your webhook address in the console. When an order is paid, refunded or disputed, Agentgrid sends you a signed event, and retries with back-off until you answer <code>2xx</code>.</p>
+          <ul>
+            <li>Check the <code>X-Gateway-Signature-V2</code> header before you trust an event. Each SDK does this for you, as in <code>verify_webhook</code> in Python.</li>
+            <li>The list of events, their versions and the signature format is at <code>GET /gw/v1/events</code>.</li>
+            <li>See every delivery under <code>GET /gw/v1/webhooks</code>, and send an abandoned one again with its resend request.</li>
+            <li><code>POST /gw/v1/webhooks/test</code> sends a test ping to your address.</li>
+          </ul>
+        </section>
+
+        <section id="links">
+          <p class="kicker">Shops</p>
+          <h2>Links and GST invoices</h2>
+          <p>No website? Send a <strong>payment link</strong> (<code>POST /gw/v1/links</code>): single use, in the customer's language. For business customers, draft an <strong>invoice</strong> (<code>POST /gw/v1/invoices</code>) and issue it: it gets a gapless number, tax per line, a PDF and its own pay link. A reminder goes by email and as a WhatsApp link.</p>
+        </section>
+
+        <section id="refunds">
+          <p class="kicker">Shops</p>
+          <h2>Refunds</h2>
+          <p>Refund all or part of a paid order with <code>POST /gw/v1/orders/{id}/refunds</code>. A refund needs the shop's UPI PIN, used once and never stored. Above an amount you set, one person asks and a second person approves it, under <code>/gw/v1/refund-requests</code>.</p>
+        </section>
+
+        <section id="shop-agents">
+          <p class="kicker">Shops</p>
+          <h2>Keys for your own agents</h2>
+          <p>Never give an agent your full key. Make a <strong>restricted key</strong> in the console with only the scopes it needs, such as <code>orders:read</code>. Your shop also has an MCP server of its own, with tools such as <code>list_orders</code>, <code>sales_summary</code>, <code>propose_refund</code> and <code>propose_rule</code>. No tool acts by itself: a person approves what an agent proposes, and every call is audited.</p>
+          <div class="next">
+            <a class="card" href="https://app.agentgrid.site/docs"><span class="lab">Reference</span><b>API reference</b><span class="d">Every request, with a try-it panel for test keys.</span></a>
+            <a class="card" href="https://app.agentgrid.site/login#signup"><span class="lab">Sandbox</span><b>Start building</b><span class="d">Sign up and take a test payment in minutes.</span></a>
+          </div>
+        </section>
+
+      </article>
+    </div>
+    <footer class="foot">
+      <span>Agentgrid · sandbox only: demo banks, no real money.</span>
+      <span><a href="/">Home</a> · <a href="/cookies">Cookies</a> · <a href="#" data-cookie-settings>Cookie settings</a> · <a href="/agentgrid.md">agentgrid.md</a> · <a href="https://github.com/ayushks1ngh/agentgrid-sdk" rel="noopener">SDKs on GitHub</a></span>
+    </footer>
+  </main>
+</div>
+<script src="/docs.js?v=2" defer></script>
+<script src="/cookies.js?v=1" data-policy="/cookies" defer></script>
+</body>
+</html>

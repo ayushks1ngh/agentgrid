@@ -1,0 +1,25 @@
+# Turns on distributed tracing for the demo and adds Jaeger to look at it.
+# Used by `make demo-traced`:
+#   docker compose -f platform/compose/docker-compose.yml -f platform/compose/tracing.yml up --build
+# Spans go to Jaeger over OTLP/HTTP; any other OpenTelemetry collector works the
+# same way (change TRACE_OTLP_ENDPOINT). Tracing is never in the payment's way:
+# if Jaeger is down, spans are dropped and payments are unaffected.
+x-trace: &trace
+  TRACE_EXPORTER: otlp
+  TRACE_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+  TRACE_SAMPLE: "1"
+
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["127.0.0.1:${JAEGER_PORT:-16686}:16686"]
+  switch:
+    environment: *trace
+  bank-a:
+    environment: *trace
+  bank-b:
+    environment: *trace
+  psp-alpha:
+    environment: *trace

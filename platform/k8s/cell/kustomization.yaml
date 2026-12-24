@@ -1,0 +1,25 @@
+# One cell: a switch, its own Postgres, its own audit ledger volume (ADR-004).
+# It is a template; cells/cell-N gives each copy its number and names.
+#
+# Two switch replicas per cell. This is safe because everything that must be one
+# thing across replicas is in the cell's Postgres, not in a pod:
+#  - the audit chain (AUDIT_STORE=postgres: one head row is locked while records
+#    are placed, so the chain cannot fork);
+#  - the risk velocity counters (RISK_COUNTER=postgres, one lock per payer);
+#  - the outbox (one relay at a time, by an advisory lock).
+# Payments, collects and mandates were already in Postgres. A cell's capacity
+# still grows by adding cells (docs/LOAD.md); replicas add availability, so one
+# switch can be restarted or lost without stopping the cell.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [switch.yaml, postgres.yaml, backup.yaml]
+patches:
+  - target: { kind: Deployment }
+    patch: |-
+      - { op: add, path: /spec/template/spec/automountServiceAccountToken, value: false }
+  - target: { kind: StatefulSet }
+    patch: |-
+      - { op: add, path: /spec/template/spec/automountServiceAccountToken, value: false }
+  - target: { kind: CronJob }
+    patch: |-
+      - { op: add, path: /spec/jobTemplate/spec/template/spec/automountServiceAccountToken, value: false }

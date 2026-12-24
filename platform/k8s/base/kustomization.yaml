@@ -1,0 +1,47 @@
+# Everything that is not a cell: the banks, the PSP, the cell router, the back
+# office and their datastores. Cells are added by an overlay (cells/cell-N).
+#
+# Secrets are NOT here. Each overlay supplies: admin-users, eval-signing, gateway-ops, psp-merchants, demo-pin,
+# pg-password, db-url-backoffice, db-url-psp and one db-url-N per cell. The dev overlay
+# generates development values; production must provide them from a secret
+# manager (ADR-006), never from a file in this repository.
+#
+# Banks, PSP, router and back office run one replica: the banks and the PSP keep
+# their state in memory and the back office rebuilds its projection from Kafka on
+# start. Switches run two per cell (see cell/kustomization.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - redpanda.yaml
+  - temporal.yaml
+  - postgres-backoffice.yaml
+  - postgres-psp.yaml
+  - banks.yaml
+  - psp.yaml
+  - cellrouter.yaml
+  - backoffice.yaml
+  - agentd.yaml
+  - networkpolicies.yaml
+  - networkpolicies-egress.yaml
+  - ingress.yaml
+  - backup-backoffice.yaml
+  - backup-psp.yaml
+  - rbac.yaml
+  - restart-policy.yaml
+patches:
+  # No pod gets a Kubernetes API token unless it needs one: only the back office does
+  # (below), to restart the workloads its runbooks name.
+  - target: { kind: Deployment }
+    patch: |-
+      - { op: add, path: /spec/template/spec/automountServiceAccountToken, value: false }
+  - target: { kind: StatefulSet }
+    patch: |-
+      - { op: add, path: /spec/template/spec/automountServiceAccountToken, value: false }
+  - target: { kind: CronJob }
+    patch: |-
+      - { op: add, path: /spec/jobTemplate/spec/template/spec/automountServiceAccountToken, value: false }
+  - target: { kind: Deployment, name: backoffice }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/automountServiceAccountToken, value: true }
+      - { op: add, path: /spec/template/spec/serviceAccountName, value: backoffice }
