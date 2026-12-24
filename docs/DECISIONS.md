@@ -1552,4 +1552,8 @@ The tests never restarted with such an order. Found while adding rule fields (AD
 - **A PIN is never stored.** A payment found unfinished after a restart is asked about at the switch, not sent again.
 - **Webhooks have their own loop**, with a cap for each address, and the 5-second pass reads only orders with work left.
 
+- **On Kubernetes** a stopping pod serves for 5 more seconds, until the ingress has moved to the other one.
+
+**Tried on k3s 1.31** with mutual TLS, network policies and shoppers buying through the ingress all the time. An update of both pods: 267 orders, no failed request, slowest 3.3 s. Killing the leading process: the 2 requests open at that moment failed, slowest 4.8 s. The payer started with ₹1,000 and exactly 1,000 orders of ₹1 were paid.
+
 **Consequences.** A crash of the leader costs seconds. **It does not make one PSP faster:** one copy does the work. More capacity is more PSPs, each with its own shops, as the switch has cells; moving a shop between them is not built. A payment costs two or three more database writes. An order whose payment was stored but never reached the switch says "being confirmed" for about two minutes, because paying again sooner could charge twice. Sign-in and device challenges are still in memory, so somebody halfway through signing in at a takeover starts that step again. Payments and agents' records are kept 400 days.

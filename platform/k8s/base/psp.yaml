@@ -71,6 +71,9 @@ spec:
           # before it listens. Without this, the liveness probe below would kill it after
           # about a minute for being "unhealthy" while it is only waiting.
           startupProbe: { tcpSocket: { port: participant }, periodSeconds: 3, failureThreshold: 100 }
+          # The ingress goes on sending requests here for a moment after the pod starts to stop, so it
+          # keeps serving until they have moved to the other pod. Without this an update answers some with 502.
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
           readinessProbe: { httpGet: { path: /, port: ui }, periodSeconds: 3, failureThreshold: 10 }
           livenessProbe: { tcpSocket: { port: participant }, periodSeconds: 10, failureThreshold: 6, initialDelaySeconds: 10 }
           resources:

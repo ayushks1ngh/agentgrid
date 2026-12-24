@@ -725,4 +725,6 @@ _TODO_
 - **Stop at every write.** The crash tests cut the store off after 0, 1, 2 ... writes and start a new process each time. That covers every crash point, including ones nobody thought of.
 - **A JSON column does not keep bytes.** `jsonb` may reorder what it is given, which breaks a signature over the text. Signed records are stored as bytes.
 - **"Goodbye" comes before hanging up.** In one run of two, a planned handover failed one request: a standby had used an open connection just as the leader closed it, and could not know if the request had been read. The leader now turns the others away for half a second first.
+- **An ingress learns late.** With real processes an update failed no request; on a cluster it failed 5 of about 700, because the ingress went on sending to a pod that had closed its ports. A 5-second pause before the stop signal fixed it. Only the cluster could show this.
+- **Check that the fault happened.** The first "kill the leader" run passed perfectly because it had killed nothing: no restart, no slow request. A failure test must prove its failure.
 - **A test network needs the real one's repairs.** Two orders seemed lost. They were DEEMED at a test switch that had no recovery loop.

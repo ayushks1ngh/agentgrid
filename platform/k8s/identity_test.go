@@ -322,6 +322,9 @@ func TestThePSPHasItsOwnDatabaseAndOneLeader(t *testing.T) {
 	}
 	byIP := false
 	for _, c := range containers(w) {
+		if n, _ := c.at("lifecycle", "preStop", "sleep", "seconds").(int); n < 3 {
+			t.Fatal("a stopping pod must go on serving until the ingress has stopped sending to it")
+		}
 		for _, e := range list(c.at("env")) {
 			if env := mp(e); env.s("name") == "PSP_HA_HOST" && env.s("valueFrom", "fieldRef", "fieldPath") == "status.podIP" {
 				byIP = true
