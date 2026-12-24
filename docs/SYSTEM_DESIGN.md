@@ -35,7 +35,7 @@ The switch is designed to scale and mostly does: cells that share nothing, a sta
 | L8 | The address directory (which bank an address belongs to) is an environment variable. A new address needs a restart of every cell. | Read: `SWITCH_VPAS` |
 | L9 | The outbox relay sends one event, waits for Kafka, sends the next. **Fixed (ADR-107):** batches of 500. | Read: `Relay.Flush` |
 | L10 | Transactions, outbox and audit records are never archived or partitioned. The back office's view holds every transaction in memory. | Read |
-| L11 | There are no metrics to scale on: tracing exists, a metrics endpoint does not. **Fixed (ADR-107)** for the switch and the PSP; the back office has none yet. | Read |
+| L11 | There are no metrics to scale on: tracing exists, a metrics endpoint does not. **Fixed** for the switch and the PSP (ADR-107) and the back office (ADR-110). | Read |
 
 ## 3. The target
 

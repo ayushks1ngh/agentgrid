@@ -53,6 +53,8 @@ spec:
           # before it listens. Without this, the liveness probe below would kill it after
           # about a minute for being "unhealthy" while it is only waiting.
           startupProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 3, failureThreshold: 100 }
+          # Serves until callers have stopped sending to this pod; then open requests finish.
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
           readinessProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 3, failureThreshold: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http, scheme: HTTPS }, periodSeconds: 10, failureThreshold: 6, initialDelaySeconds: 10 }
           resources:

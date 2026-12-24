@@ -7,6 +7,7 @@ spec:
   replicas: 1
   selector:
     matchLabels: { app.kubernetes.io/name: bank-a }
+  strategy: { type: Recreate } # one process at a time writes the journal
   template:
     metadata:
       labels: { app.kubernetes.io/name: bank-a, app.kubernetes.io/part-of: openupi-app, openupi/role: bank }
@@ -24,6 +25,7 @@ spec:
           ports: [{ name: http, containerPort: 8081 }]
           env:
             - { name: BANK_ID, value: "bank-a" }
+            - { name: BANK_JOURNAL, value: "/data/bank.journal" } # balances and holds survive a restart (ADR-105)
             - { name: BANK_ADDR, value: ":8081" }
             - { name: BANK_ACCOUNTS, value: "acct-alice:Alice:100000" }
             - { name: BANK_PROFILE, value: "healthy" }
@@ -49,11 +51,20 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
           volumeMounts:
+            - { name: data, mountPath: /data }
             - { name: identity, mountPath: /identity, readOnly: true }
             - { name: sign, mountPath: /sign, readOnly: true }
       volumes:
+        - { name: data, persistentVolumeClaim: { claimName: bank-a-data } }
         - { name: identity, secret: { secretName: identity-bank-a, defaultMode: 0440 } }
         - { name: sign, secret: { secretName: sign-keyring, defaultMode: 0440 } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: bank-a-data }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
 ---
 apiVersion: v1
 kind: Service
@@ -73,6 +84,7 @@ spec:
   replicas: 1
   selector:
     matchLabels: { app.kubernetes.io/name: bank-b }
+  strategy: { type: Recreate } # one process at a time writes the journal
   template:
     metadata:
       labels: { app.kubernetes.io/name: bank-b, app.kubernetes.io/part-of: openupi-app, openupi/role: bank }
@@ -90,6 +102,7 @@ spec:
           ports: [{ name: http, containerPort: 8081 }]
           env:
             - { name: BANK_ID, value: "bank-b" }
+            - { name: BANK_JOURNAL, value: "/data/bank.journal" } # balances and holds survive a restart (ADR-105)
             - { name: BANK_ADDR, value: ":8081" }
             - { name: BANK_ACCOUNTS, value: "acct-bob:Bob:5000,acct-biller-electricity:Demo Electricity:0,acct-biller-gas:Demo Gas:0,acct-biller-water:Demo Water:0,acct-biller-broadband:Demo Broadband:0,acct-biller-mobile:Demo Mobile prepaid:0,acct-biller-dth:Demo DTH:0,acct-biller-creditcard:Demo Credit card:0,acct-biller-fastag:Demo FASTag:0" }
             - { name: BANK_PROFILE, value: "healthy" }
@@ -115,11 +128,20 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
           volumeMounts:
+            - { name: data, mountPath: /data }
             - { name: identity, mountPath: /identity, readOnly: true }
             - { name: sign, mountPath: /sign, readOnly: true }
       volumes:
+        - { name: data, persistentVolumeClaim: { claimName: bank-b-data } }
         - { name: identity, secret: { secretName: identity-bank-b, defaultMode: 0440 } }
         - { name: sign, secret: { secretName: sign-keyring, defaultMode: 0440 } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: bank-b-data }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
 ---
 apiVersion: v1
 kind: Service

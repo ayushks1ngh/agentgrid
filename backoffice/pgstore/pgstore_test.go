@@ -8,9 +8,11 @@ import (
 	"testing"
 	"time"
 
+	openupiv1 "github.com/ayushks1ngh/npci/api/gen/openupi/v1"
 	"github.com/ayushks1ngh/npci/backoffice/autonomy"
 	"github.com/ayushks1ngh/npci/backoffice/dispute"
 	"github.com/ayushks1ngh/npci/backoffice/incident"
+	"github.com/ayushks1ngh/npci/backoffice/notify"
 	"github.com/ayushks1ngh/npci/backoffice/onboarding"
 	"github.com/ayushks1ngh/npci/backoffice/pgstore"
 	"github.com/ayushks1ngh/npci/backoffice/proposal"
@@ -37,7 +39,7 @@ func open(t *testing.T) *pgstore.DB {
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `TRUNCATE settlement_entry, settlement_adjustment, settlement_cycle, recon_exception, dispute, proposal, incident, onboarding, autonomy_state, autonomy_event, autonomy_eval, autonomy_action, txn_event`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE settlement_entry, settlement_adjustment, settlement_cycle, recon_exception, dispute, proposal, incident, onboarding, autonomy_state, autonomy_event, autonomy_eval, autonomy_action, txn_event, notify_pending`); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -603,5 +605,35 @@ func TestAutonomyStore(t *testing.T) {
 	}
 	if _, err := st.Flag(ctx, "nope", "asha", "x"); !errors.Is(err, autonomy.ErrNotFound) {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestNotificationsKeepTheNewestStateOfAPayment(t *testing.T) {
+	ctx, s := context.Background(), open(t).Notifications()
+	put := func(seq int64, attempts int) {
+		t.Helper()
+		if err := s.Save(ctx, notify.Pending{TxnID: "t1", PSP: "psp-a", Seq: seq, Attempts: attempts, Next: ts(attempts), LastErr: "down",
+			Req: &openupiv1.NotifyStatusRequest{Seq: seq}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := func() (out []notify.Pending) {
+		t.Helper()
+		if err := s.Each(ctx, func(p notify.Pending) { out = append(out, p) }); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	put(5, 1)
+	put(5, 2)
+	put(4, 9) // late, and older
+	if k := kept(); len(k) != 1 || k[0].Seq != 5 || k[0].Attempts != 2 || !k[0].Next.Equal(ts(2)) || k[0].Req.GetSeq() != 5 || k[0].PSP != "psp-a" {
+		t.Fatalf("%+v", k)
+	}
+	if err := s.Delete(ctx, "t1", 4); err != nil || len(kept()) != 1 {
+		t.Fatalf("an older delivery removed the newer state: %v", err)
+	}
+	if err := s.Delete(ctx, "t1", 5); err != nil || len(kept()) != 0 {
+		t.Fatalf("still kept: %v", err)
 	}
 }

@@ -13,11 +13,11 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/ayushks1ngh/npci/core/graceful"
 	"github.com/ayushks1ngh/npci/core/secretenv"
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
 	"strconv"
 	"time"
 
@@ -40,7 +40,7 @@ func main() {
 		log.Error("bad configuration", "what", "secrets", "why", err.Error())
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 
 	pol, err := policy.Load(need(log, "AGENT_POLICY_PATH", "the policy file listing agents and their tools"))
@@ -177,9 +177,8 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]any{"model": modelID, "agents": out})
 	})
 	hs := &http.Server{Addr: env("AGENT_ADDR", ":8095"), Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() { <-ctx.Done(); hs.Shutdown(context.Background()) }()
 	log.Info("agent tools listening", "addr", hs.Addr, "tools", len(reg.List()))
-	if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := graceful.Serve(hs, graceful.Plain); err != nil {
 		fatal(log, "listen", err.Error())
 	}
 }

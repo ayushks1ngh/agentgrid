@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
 	"strconv"
 	"strings"
 	"time"
@@ -17,11 +16,12 @@ import (
 	"github.com/ayushks1ngh/npci/api/gen/openupi/v1/openupiv1connect"
 	"github.com/ayushks1ngh/npci/bank"
 	"github.com/ayushks1ngh/npci/bank/ledger"
+	"github.com/ayushks1ngh/npci/core/graceful"
 )
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	id := env("BANK_ID", "bank-a")
 	addr := env("BANK_ADDR", ":8081")
@@ -60,9 +60,11 @@ func main() {
 
 	log.Info("bank listening", "id", id, "addr", addr, "profile", env("BANK_PROFILE", "healthy"))
 	srv := &http.Server{Addr: addr, Handler: signing.Wrap(mux), ReadHeaderTimeout: 5 * time.Second}
-	serveErr := signing.Serve(srv)
+	err = graceful.Serve(srv, signing.Serve)
 	signing.Close() // flush spans before fatal exits
-	fatal(log, "serve", serveErr)
+	if err != nil {
+		fatal(log, "serve", err)
+	}
 }
 
 // profile maps a name to a failure behaviour.

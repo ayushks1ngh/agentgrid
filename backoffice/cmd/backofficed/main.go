@@ -2,8 +2,8 @@
 // Kafka and runs settlement, reconciliation, disputes, PSP notifications and
 // the admin console. With POSTGRES_URL set, cycles, exceptions, disputes and
 // the transaction events behind the projection are kept in Postgres; without it
-// they are in memory and lost on restart. Notifications waiting for a retry are
-// in memory: after a restart a PSP learns those results by asking the switch.
+// they are in memory and lost on restart, and so are notifications waiting for a
+// retry: a PSP then learns those results by asking the switch.
 package main
 
 import (
@@ -15,7 +15,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +37,8 @@ import (
 	"github.com/ayushks1ngh/npci/backoffice/settlement"
 	"github.com/ayushks1ngh/npci/backoffice/shoprecon"
 	"github.com/ayushks1ngh/npci/core/eventbus"
+	"github.com/ayushks1ngh/npci/core/graceful"
+	"github.com/ayushks1ngh/npci/core/metrics"
 	"github.com/ayushks1ngh/npci/core/objectstore"
 	"github.com/ayushks1ngh/npci/core/risk"
 	"github.com/ayushks1ngh/npci/core/runbook"
@@ -61,7 +62,7 @@ func main() {
 		log.Error("bad configuration", "what", "secrets", "why", err.Error())
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 
 	// ADMIN_USERS_FILE (ADR-031) gives each person a credential of their own and
@@ -144,6 +145,15 @@ func main() {
 	}
 	defer signing.Close()
 	hub := notify.New(notify.Config{ParticipantID: signing.ID("")}, notify.NewConnectDeliverer(signing.Client("", "psp"), psps), bus, nil)
+	if pgStore != nil {
+		if err := hub.Restore(ctx, pgStore.Notifications()); err != nil {
+			fatal(log, "POSTGRES_URL", "restoring notifications: "+err.Error())
+		}
+		if n := hub.Pending(); n > 0 {
+			log.Info("notifications waiting from before the restart", "n", n)
+		}
+	}
+	instrument(metrics.FromEnv(os.Getenv, log), proj, hub, exc, dstore, istore, pstore, cycles) // METRICS_ADDR
 	reporter := reconciliation.NewConnectReporter(signing.Client("", "bank"), banks)
 	reporter.ParticipantID = signing.ID("")
 	recon := reconciliation.New(reconciliation.Config{Banks: bankIDs, Grace: duration(log, "RECON_GRACE", "1h")},
@@ -458,9 +468,10 @@ func main() {
 		}
 	}
 	srv := &http.Server{Addr: env("BACKOFFICE_ADDR", ":8090"), Handler: console.Handler(), ReadHeaderTimeout: 5 * time.Second}
-	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
 	log.Info("back office listening", "addr", srv.Addr)
-	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+	err = graceful.Serve(srv, graceful.Plain)
+	stop() // the consumers; an event not finished yet comes again
+	if err != nil {
 		fatal(log, "serve", err.Error())
 	}
 }

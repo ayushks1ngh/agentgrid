@@ -6,8 +6,8 @@
 # generates development values; production must provide them from a secret
 # manager (ADR-006), never from a file in this repository.
 #
-# Banks, router and back office run one replica: the banks keep their state in
-# memory and the back office rebuilds its projection on start. The PSP runs two,
+# Banks, router and back office run one replica: each bank keeps its ledger in a
+# file and the back office rebuilds its projection on start. The PSP runs two,
 # one leading and one ready to take over (ADR-109). Switches run two per cell
 # (see cell/kustomization.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1

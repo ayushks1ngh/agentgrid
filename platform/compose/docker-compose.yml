@@ -62,6 +62,7 @@ services:
     build: { <<: *build, args: { MODULE: backoffice, CMD: backofficed } }
     environment:
       BACKOFFICE_ADDR: ":8090"
+      METRICS_ADDR: ":9464" # inside this network only: the port is not published
       ADMIN_TOKEN: "${ADMIN_TOKEN:-dev-admin-token}"
       ADMIN_READ_TOKEN: "${ADMIN_READ_TOKEN:-dev-read-token}"
       ADMIN_PROPOSE_TOKEN: "${ADMIN_PROPOSE_TOKEN:-dev-propose-token}"

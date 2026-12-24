@@ -22,6 +22,7 @@ import (
 	"github.com/ayushks1ngh/npci/api/gen/openupi/v1/openupiv1connect"
 	"github.com/ayushks1ngh/npci/core/audit"
 	"github.com/ayushks1ngh/npci/core/eventbus"
+	"github.com/ayushks1ngh/npci/core/graceful"
 	"github.com/ayushks1ngh/npci/core/metrics"
 	"github.com/ayushks1ngh/npci/core/risk"
 	"github.com/ayushks1ngh/npci/core/txnid"
@@ -49,7 +50,8 @@ func main() {
 		fatal(log, "SWITCH_LEG_TIMEOUT", err)
 	}
 
-	ctx := context.Background()
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()                           // background work goes on until the last request has finished
 	reg := metrics.FromEnv(os.Getenv, log) // METRICS_ADDR; off when it is not set
 
 	// How long a payment may stay unresolved before the switch tells a person,
@@ -413,9 +415,12 @@ func main() {
 
 	log.Info("switch listening", "addr", addr, "cell", cell)
 	srv := &http.Server{Addr: addr, Handler: signing.Wrap(mux), ReadHeaderTimeout: 5 * time.Second}
-	serveErr := signing.Serve(srv)
+	err = graceful.Serve(srv, signing.Serve)
+	stop()
 	signing.Close() // flush spans before fatal exits
-	fatal(log, "serve", serveErr)
+	if err != nil {
+		fatal(log, "serve", err)
+	}
 }
 
 func env(k, def string) string {

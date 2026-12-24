@@ -58,7 +58,7 @@ Not covered: certificate rotation (the services reload certificates and the ring
 - **Development only as it stands.** The overlay's secrets are well-known dev values. Production must supply `admin-users` (one hashed credential per person; made with `backoffice/cmd/mkuser`), `demo-pin`, `pg-password`, `db-url-backoffice` and one `db-url-N` per cell from a secret manager, and use managed or operator-run Postgres and Kafka behind the same environment variables. The in-cluster Postgres and Redpanda here are single-node stand-ins.
 - **Authentication in front of the console is still one shared token**, which is not enough for anything shared. TLS is terminated by the ingress, and the hop from the ingress to the pod is plain HTTP, to the payer page's own port and the console (both inside a policy-isolated namespace).
 - **Backups stay in the cluster** (see Backups below); there is no off-cluster copy.
-- **No autoscaling.** The banks, router and back office run one replica (in-memory state, ADR-017). The switches run two (ADR-018), and so does the PSP, one leading and one ready to take over (ADR-109).
+- **No autoscaling.** The banks, router and back office run one replica (state in one process, ADR-017); a bank's ledger is in a file on its own volume. The switches run two (ADR-018), and so does the PSP, one leading and one ready to take over (ADR-109).
 - **`psp-keys` must be your own.** The overlay's `auth` and `records` keys are published in this repository.
 - **No Terraform.** Modules for AWS and Azure were not written because no Terraform was available here to validate them, and unvalidated infrastructure code is worse than none.
 - **No disaster-recovery region.** Not built.

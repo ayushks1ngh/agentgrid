@@ -27,8 +27,8 @@ func (a *App) SetMetrics(r *metrics.Registry) {
 	}
 	a.m.requests = r.Counter("psp_requests_total", "Requests answered, by part of the service and status class.", "area", "status")
 	a.m.seconds = r.Histogram("psp_request_seconds", "Time to answer a request.", metrics.Seconds, "area")
-	// The PSP cannot run as several copies until this lock is gone (ADR-104), so how
-	// long requests wait for it is the number that says how near its limit it is.
+	// One copy does all the work (ADR-109), behind this lock, so how long requests
+	// wait for it is the number that says how near its limit it is.
 	a.gmu.waited = r.Histogram("psp_order_lock_wait_seconds", "Time spent waiting for the lock on all orders, when it was taken.", metrics.Seconds)
 	r.Gauge("psp_orders_in_memory", "Orders held in memory.", func() float64 {
 		a.gmu.Lock()

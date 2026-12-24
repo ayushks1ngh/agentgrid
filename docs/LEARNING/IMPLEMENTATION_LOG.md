@@ -728,3 +728,8 @@ _TODO_
 - **An ingress learns late.** With real processes an update failed no request; on a cluster it failed 5 of about 700, because the ingress went on sending to a pod that had closed its ports. A 5-second pause before the stop signal fixed it. Only the cluster could show this.
 - **Check that the fault happened.** The first "kill the leader" run passed perfectly because it had killed nothing: no restart, no slow request. A failure test must prove its failure.
 - **A test network needs the real one's repairs.** Two orders seemed lost. They were DEEMED at a test switch that had no recovery loop.
+
+## 2026-12-25 (ADR-110, clean stops and kept notifications)
+- **`Shutdown` in a goroutine does not drain.** `ListenAndServe` returns the moment `Shutdown` is called, so `main` returned and cut off the requests it meant to wait for. Wait for `Shutdown` itself.
+- **Stop background work last.** An open payment may still need the relay or a consumer.
+- **A retry kept only in memory must not acknowledge its event.** Otherwise a restart loses both.

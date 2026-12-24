@@ -9,11 +9,11 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ayushks1ngh/npci/core/graceful"
 	"github.com/ayushks1ngh/npci/core/tlsx"
 	"github.com/ayushks1ngh/npci/core/trace"
 	"github.com/ayushks1ngh/npci/core/txnid"
@@ -22,8 +22,6 @@ import (
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 
 	urls := map[txnid.Cell]string{}
 	for _, kv := range strings.Split(os.Getenv("CELLS"), ",") { // 1=http://switch-1:8080,2=http://switch-2:8080
@@ -88,11 +86,10 @@ func main() {
 	})
 
 	srv := &http.Server{Addr: env("ROUTER_ADDR", ":8080"), Handler: tracer.Handler(mux), ReadHeaderTimeout: 5 * time.Second}
-	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
 	log.Info("cell router listening", "addr", srv.Addr, "cells", len(urls))
-	err = tlsSetup.Serve(srv)
+	err = graceful.Serve(srv, tlsSetup.Serve)
 	closeTrace()
-	if err != http.ErrServerClosed {
+	if err != nil {
 		fatal(log, "serve", err.Error())
 	}
 }

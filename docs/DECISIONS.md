@@ -1502,7 +1502,7 @@ The tests never restarted with such an order. Found while adding rule fields (AD
 - **Transaction events** go to `txn_event` in the back office's database before the event is acknowledged, and the view is rebuilt from there at start. The consumer group has a new name, so the first start also reads whatever Kafka still holds.
 - **Sample banks** take `BANK_JOURNAL`, a file with one line per operation, flushed before the bank answers. At start the lines are run again at their recorded times. **The PIN is never written**, only whether it was right. If the bank cannot write, it answers nothing until restarted, which the switch treats as DEEMED. If a replayed operation answers differently than recorded, the bank refuses to start.
 
-**Consequences.** With a journal, a bank does one operation at a time with one disk flush each, and starts more slowly as the file grows: right for a sample bank, not a model for a real core banking system. A change to the ledger's rules that alters old answers needs a new journal. Load tests and demos leave it off. The Kubernetes banks are still in memory. Notifications waiting for a retry are still in memory; a PSP learns those results by asking the switch.
+**Consequences.** With a journal, a bank does one operation at a time with one disk flush each, and starts more slowly as the file grows: right for a sample bank, not a model for a real core banking system. A change to the ledger's rules that alters old answers needs a new journal. Load tests and demos leave it off. The Kubernetes banks and notifications waiting for a retry were still in memory (since fixed: ADR-110).
 
 ## ADR-106 The project is Apache-2.0, for anyone who wants to build a payments business
 **Status:** accepted, 2026-12-24. The licence is in place; the repository is not public yet.
@@ -1557,3 +1557,16 @@ The tests never restarted with such an order. Found while adding rule fields (AD
 **Tried on k3s 1.31** with mutual TLS, network policies and shoppers buying through the ingress all the time. An update of both pods: 267 orders, no failed request, slowest 3.3 s. Killing the leading process: the 2 requests open at that moment failed, slowest 4.8 s. The payer started with ₹1,000 and exactly 1,000 orders of ₹1 were paid.
 
 **Consequences.** A crash of the leader costs seconds. **It does not make one PSP faster:** one copy does the work. More capacity is more PSPs, each with its own shops, as the switch has cells; moving a shop between them is not built. A payment costs two or three more database writes. An order whose payment was stored but never reached the switch says "being confirmed" for about two minutes, because paying again sooner could charge twice. Sign-in and device challenges are still in memory, so somebody halfway through signing in at a takeover starts that step again. Payments and agents' records are kept 400 days.
+
+## ADR-110 A restart cuts nothing off and forgets nothing that is owed
+**Status:** accepted, 2026-12-25.
+
+**Context.** ADR-105 and ADR-107 left small gaps: results a PSP could not be told yet were in memory, the back office had no metrics, the sample banks on Kubernetes forgot their balances, and every service but the PSP stopped at once when its container was told to, cutting off open requests. For a switch that leaves payments in doubt until recovery finds them.
+
+**Decision.**
+- **Notifications waiting for another try are kept** in the back office's database, one for each payment, the newest state. An event is acknowledged only once its retry is kept. Those given up on are, as before, on the dead-letter topic.
+- **The back office serves metrics** on `METRICS_ADDR`: transactions by state, notifications waiting, open exceptions, incidents, disputes, proposals and settlement cycles.
+- **Every service finishes its open requests** when told to stop (`core/graceful`, up to 20 seconds), and stops its background work after them. On Kubernetes the switch and the cell router first serve for 5 more seconds, as the PSP does (ADR-109).
+- **The Kubernetes banks keep a journal** on a volume of their own, and an update stops the old process first.
+
+**Consequences.** A bank is away for a few seconds during its update; payments in that time are declined or DEEMED, as with any bank that is away. **Not changed:** idle services still query the database all the time. Finding a stuck payment quickly needs that, so a database billed by the hour will not sleep. `SWITCH_RELAY_INTERVAL` and `SWITCH_RESUME_INTERVAL` make it less.

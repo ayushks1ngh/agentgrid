@@ -23,6 +23,24 @@ type Deliverer interface {
 	Deliver(ctx context.Context, psp string, n *openupiv1.NotifyStatusRequest) error
 }
 
+// Pending is a notification waiting for another try.
+type Pending struct {
+	TxnID, PSP string
+	Seq        int64
+	Req        *openupiv1.NotifyStatusRequest
+	Attempts   int
+	Next       time.Time
+	LastErr    string
+}
+
+// Store keeps what waits for another try, so that a restart does not lose it. Each payment has
+// at most one: a newer state replaces an older one, never the other way round.
+type Store interface {
+	Save(ctx context.Context, p Pending) error
+	Delete(ctx context.Context, txnID string, seq int64) error
+	Each(ctx context.Context, fn func(Pending)) error
+}
+
 // Config tunes delivery.
 type Config struct {
 	// MaxAttempts is the number of tries before a notification is dead-lettered.
@@ -47,6 +65,7 @@ type job struct {
 	attempts int
 	next     time.Time
 	lastErr  string
+	saved    bool // the store has it
 }
 
 // Dead is a notification that exhausted its attempts.
@@ -65,11 +84,13 @@ type Hub struct {
 	bus     eventbus.Publisher
 	now     func() time.Time
 	states  map[openupiv1.TxnState]bool
+	store   Store // nil keeps retries in memory only
 
 	mu        sync.Mutex
 	delivered map[string]int64 // txn id → highest seq delivered
 	queued    map[string]*job  // txn id → the one pending notification
 	dead      []Dead
+	replaced  map[string]bool // txn id → the store holds an older state of it
 }
 
 func New(cfg Config, d Deliverer, bus eventbus.Publisher, now func() time.Time) *Hub {
@@ -92,14 +113,42 @@ func New(cfg Config, d Deliverer, bus eventbus.Publisher, now func() time.Time) 
 		now = time.Now
 	}
 	h := &Hub{cfg: cfg, deliver: d, bus: bus, now: now, states: map[openupiv1.TxnState]bool{},
-		delivered: map[string]int64{}, queued: map[string]*job{}}
+		delivered: map[string]int64{}, queued: map[string]*job{}, replaced: map[string]bool{}}
 	for _, s := range cfg.States {
 		h.states[s] = true
 	}
 	return h
 }
 
-// HandleTxnEvent consumes a txn.events message and tries to deliver it at once.
+// Restore takes up the retries kept in st and keeps later ones there. Call it before consuming.
+func (h *Hub) Restore(ctx context.Context, st Store) error {
+	h.store = st
+	return st.Each(ctx, func(p Pending) {
+		h.queued[p.TxnID] = &job{psp: p.PSP, txn: p.TxnID, seq: p.Seq, req: p.Req, attempts: p.Attempts, next: p.Next, lastErr: p.LastErr, saved: true}
+	})
+}
+
+// save keeps j's current state in the store, if there is one and j still waits.
+func (h *Hub) save(ctx context.Context, j *job) error {
+	if h.store == nil {
+		return nil
+	}
+	h.mu.Lock()
+	if h.queued[j.txn] != j {
+		h.mu.Unlock()
+		return nil
+	}
+	p := Pending{TxnID: j.txn, PSP: j.psp, Seq: j.seq, Req: j.req, Attempts: j.attempts, Next: j.next, LastErr: j.lastErr}
+	h.mu.Unlock()
+	if err := h.store.Save(ctx, p); err != nil {
+		return fmt.Errorf("notify: keeping a retry: %w", err)
+	}
+	h.mu.Lock()
+	j.saved = true
+	h.mu.Unlock()
+	return nil
+}
+
 func (h *Hub) participant() string {
 	if h.cfg.ParticipantID != "" {
 		return h.cfg.ParticipantID
@@ -107,6 +156,8 @@ func (h *Hub) participant() string {
 	return "notification-hub"
 }
 
+// HandleTxnEvent consumes a txn.events message and tries to deliver it at once. It returns an
+// error, so that the message comes again, only while a retry it needs cannot be kept.
 func (h *Hub) HandleTxnEvent(ctx context.Context, m eventbus.Message) error {
 	var ev openupiv1.TxnEvent
 	if err := proto.Unmarshal(m.Value, &ev); err != nil {
@@ -121,7 +172,11 @@ func (h *Hub) HandleTxnEvent(ctx context.Context, m eventbus.Message) error {
 		return nil // already told the PSP this or something newer
 	}
 	if q := h.queued[ev.TxnId]; q != nil && q.seq >= ev.Seq {
+		unsaved := !q.saved
 		h.mu.Unlock()
+		if unsaved {
+			return h.save(ctx, q)
+		}
 		return nil
 	}
 	j := &job{
@@ -131,9 +186,14 @@ func (h *Hub) HandleTxnEvent(ctx context.Context, m eventbus.Message) error {
 			State:  ev.To, Code: ev.Code, Seq: ev.Seq,
 		},
 	}
+	if q := h.queued[ev.TxnId]; q != nil && q.saved {
+		h.replaced[ev.TxnId] = true
+	}
 	h.queued[ev.TxnId] = j // a newer state replaces an older pending one
 	h.mu.Unlock()
-	h.attempt(ctx, j)
+	if h.attempt(ctx, j) == outcomeRetry {
+		return h.save(ctx, j)
+	}
 	return nil
 }
 
@@ -155,6 +215,7 @@ func (h *Hub) RunDue(ctx context.Context) (delivered, retrying, dead int) {
 			delivered++
 		case outcomeRetry:
 			retrying++
+			_ = h.save(ctx, j) // if this fails the store still has the earlier try
 		case outcomeDead:
 			dead++
 		}
@@ -172,6 +233,21 @@ const (
 )
 
 func (h *Hub) attempt(ctx context.Context, j *job) outcome {
+	out := h.send(ctx, j)
+	if h.store != nil && (out == outcomeDelivered || out == outcomeDead) {
+		h.mu.Lock()
+		saved := j.saved || h.replaced[j.txn]
+		delete(h.replaced, j.txn)
+		h.mu.Unlock()
+		if saved {
+			// If this fails the PSP is told again after a restart; it ignores a state it has.
+			_ = h.store.Delete(ctx, j.txn, j.seq)
+		}
+	}
+	return out
+}
+
+func (h *Hub) send(ctx context.Context, j *job) outcome {
 	h.mu.Lock()
 	// A newer state may have replaced this one, or been delivered already.
 	if cur := h.queued[j.txn]; cur != j || j.seq <= h.delivered[j.txn] {

@@ -183,7 +183,7 @@ kind: NetworkPolicy
 metadata: { name: metrics-from-monitoring }
 spec:
   podSelector:
-    matchExpressions: [{ key: openupi/role, operator: In, values: [switch, psp] }]
+    matchExpressions: [{ key: openupi/role, operator: In, values: [switch, psp, backoffice] }]
   policyTypes: [Ingress]
   ingress:
     - from:

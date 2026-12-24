@@ -11,18 +11,18 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
 	"strings"
 	"time"
 
 	"github.com/ayushks1ngh/npci/api/connectsign"
 	"github.com/ayushks1ngh/npci/api/gen/openupi/v1/openupiv1connect"
 	"github.com/ayushks1ngh/npci/bank/httpbank"
+	"github.com/ayushks1ngh/npci/core/graceful"
 )
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 
 	raw, err := os.ReadFile(need(log, "GATEWAY_SPEC_PATH", "the adapter spec"))
@@ -56,11 +56,10 @@ func main() {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	addr := env("GATEWAY_ADDR", ":8081")
 	srv := &http.Server{Addr: addr, Handler: signing.Wrap(mux), ReadHeaderTimeout: 5 * time.Second}
-	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
 	log.Info("bank gateway listening", "bank", spec.BankID, "addr", addr)
-	err = signing.Serve(srv)
+	err = graceful.Serve(srv, signing.Serve)
 	signing.Close()
-	if err != http.ErrServerClosed {
+	if err != nil {
 		fatal(log, "serve", err.Error())
 	}
 }

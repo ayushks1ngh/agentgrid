@@ -126,6 +126,17 @@ func (p *Projection) Get(id string) (View, bool) {
 	return v, ok
 }
 
+// States counts the transactions in each state.
+func (p *Projection) States() map[openupiv1.TxnState]int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := map[openupiv1.TxnState]int{}
+	for _, v := range p.m {
+		out[v.State]++
+	}
+	return out
+}
+
 // Between returns views last updated in [from, to), ordered by id.
 func (p *Projection) Between(from, to time.Time) []View {
 	p.mu.Lock()

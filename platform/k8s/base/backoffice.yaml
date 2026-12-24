@@ -22,7 +22,7 @@ spec:
         - name: backoffice
           image: openupi/backoffice:dev
           imagePullPolicy: IfNotPresent
-          ports: [{ name: http, containerPort: 8090 }]
+          ports: [{ name: http, containerPort: 8090 }, { name: metrics, containerPort: 9464 }]
           env:
             - { name: BACKOFFICE_ADDR, value: ":8090" }
             # One credential per person (ADR-031); the shared ADMIN_TOKEN is not set, so it is off.
@@ -31,6 +31,7 @@ spec:
             - { name: EVAL_SIGNING_KEY, valueFrom: { secretKeyRef: { name: eval-signing, key: key } } }
             # The Shops page reads each PSP's merchant-gateway summary with this token (PSP_URLS).
             - { name: GATEWAY_OPS_TOKEN, valueFrom: { secretKeyRef: { name: gateway-ops, key: token } } }
+            - { name: METRICS_ADDR, value: ":9464" }
             - { name: KAFKA_BROKERS, value: "redpanda:9092" }
             - { name: POSTGRES_URL, valueFrom: { secretKeyRef: { name: db-url-backoffice, key: url } } }
             - { name: BANK_URLS, value: "bank-a=https://bank-a:8081,bank-b=https://bank-b:8081" }
