@@ -44,6 +44,7 @@ func scanCollect(row pgx.Row) (collect.Collect, error) {
 }
 
 func (c *CollectStore) Create(ctx context.Context, x collect.Collect) (collect.Collect, bool, error) {
+	defer c.s.wrote()
 	tag, err := c.s.pool.Exec(ctx,
 		`INSERT INTO collect (`+collectCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
 		 ON CONFLICT (id) DO NOTHING`,
@@ -70,6 +71,7 @@ func (c *CollectStore) Get(ctx context.Context, id string) (collect.Collect, err
 // Transition locks the row, so of two callers racing to leave the same state
 // exactly one applies its change.
 func (c *CollectStore) Transition(ctx context.Context, id string, from collect.State, change func(*collect.Collect)) (collect.Collect, bool, error) {
+	defer c.s.wrote()
 	tx, err := c.s.pool.Begin(ctx)
 	if err != nil {
 		return collect.Collect{}, false, err

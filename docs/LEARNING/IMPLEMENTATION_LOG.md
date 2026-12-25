@@ -733,3 +733,10 @@ _TODO_
 - **`Shutdown` in a goroutine does not drain.** `ListenAndServe` returns the moment `Shutdown` is called, so `main` returned and cut off the requests it meant to wait for. Wait for `Shutdown` itself.
 - **Stop background work last.** An open payment may still need the relay or a consumer.
 - **A retry kept only in memory must not acknowledge its event.** Otherwise a restart loses both.
+
+## 2026-12-25 (ADR-111, idle databases and a look at every page)
+- **"Draws without errors" is not "looks right".** The browser tests passed on every page they knew. Looking at pictures found an unstyled page, a browser's raw error on the login page, and a status page that was wrong.
+- **Test the empty state.** Four of twelve back-office sections failed on a new installation. A Go nil slice is `null` in JSON, and the page read its length.
+- **A test had agreed with the bug.** The status page's test ran with no switch and accepted "All systems working". It now expects the truth.
+- **Zero can mean dead.** The first "no queries" result was a switch that had crashed on start: a machine restart had cut its cached binary from 29 MB to 4. Check that the thing measured is alive.
+- **Look for the setting before writing the code.** The back office's timers could already be slowed; they were only not documented.

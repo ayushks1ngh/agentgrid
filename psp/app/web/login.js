@@ -149,15 +149,17 @@ $("use-pk").onclick = async () => {
 
 // One-tap sign-in (ADR-085): the passkey alone, unlocked with a fingerprint, face or screen lock. The button asks
 // at once; the email box also offers saved passkeys as you click it (Chrome, Safari, Edge: "conditional" sign-in).
-let pkAbort = null;
+let pkAbort = null, pkPicked = false;
 async function passkeySignIn(conditional) {
   if (pkAbort) pkAbort.abort();
+  pkPicked = false;
   const ctl = new AbortController(); pkAbort = ctl;
   const o = await post("/auth/passkey/signin/begin", {});
   const pk = o.publicKey;
   const cred = await navigator.credentials.get({ signal: ctl.signal, mediation: conditional ? "conditional" : "optional",
     publicKey: { challenge: toBuf(pk.challenge), rpId: pk.rpId, timeout: pk.timeout, userVerification: pk.userVerification, allowCredentials: [] } });
   if (!cred) return;
+  pkPicked = true;
   await post("/auth/passkey/signin/finish", { token: o.token, id: cred.id, clientDataJSON: fromBuf(cred.response.clientDataJSON),
     authenticatorData: fromBuf(cred.response.authenticatorData), signature: fromBuf(cred.response.signature), remember: keep() });
   go();
@@ -171,7 +173,10 @@ async function startConditional() {
   try {
     if (!window.PublicKeyCredential?.isConditionalMediationAvailable || !(await PublicKeyCredential.isConditionalMediationAvailable())) return;
     await passkeySignIn(true);
-  } catch (x) { if (x.name !== "AbortError" && x.name !== "NotAllowedError") $("in-msg").textContent = pkMessage(x); }
+  } catch (x) {
+    // Nobody asked for this offer, so a browser that cannot make it says nothing. A passkey that was picked and refused does.
+    if (pkPicked && x.name !== "AbortError") $("in-msg").textContent = pkMessage(x);
+  }
 }
 
 // After a sign-in with a password or code: offer a passkey once, so the next sign-in is one tap.

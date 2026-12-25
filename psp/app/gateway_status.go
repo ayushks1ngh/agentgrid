@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
+	openupiv1 "github.com/ayushks1ngh/npci/api/gen/openupi/v1"
 	"github.com/ayushks1ngh/npci/core/static"
 )
 
@@ -61,6 +64,9 @@ func (a *App) Status() map[string]any {
 	if a.stuckPayments(now) {
 		parts[1].State, parts[1].Message = "degraded", "Some payments are taking longer than usual to confirm. They are not failed: each will be confirmed or reversed, and no money is lost."
 	}
+	if !a.switchUp() {
+		parts[1].State, parts[1].Message = "outage", "The payment network is not answering, so new payments may not go through right now. One already sent is not lost: it will be confirmed or reversed."
+	}
 	if !a.storeUp() {
 		parts[0].State, parts[0].Message = "outage", "New orders and payments cannot be saved right now, so they are refused. Nothing already paid is affected."
 	}
@@ -97,6 +103,37 @@ func (a *App) stuckPayments(now time.Time) bool {
 		}
 	}
 	return false
+}
+
+// switchUp asks the switch, at most every ten seconds and only when somebody looks at the status,
+// about a payment that does not exist. "Not found" is the answer of a switch that works, down to its
+// database; so is any other answer about the question itself.
+func (a *App) switchUp() bool {
+	if a.switchc == nil {
+		return true
+	}
+	now, last := time.Now().UnixNano(), a.swSeen.Load()
+	if last != 0 && now-last < int64(10*time.Second) || !a.swSeen.CompareAndSwap(last, now) {
+		return !a.swDown.Load()
+	}
+	id, err := a.newTxnID("")
+	if err != nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, err = a.switchc.GetTxnStatus(ctx, connect.NewRequest(&openupiv1.GetTxnStatusRequest{
+		Header: &openupiv1.Header{ApiVersion: "v1", TxnId: id.String(), MsgId: "status", ParticipantId: a.cfg.ID},
+	}))
+	down := false
+	if err != nil {
+		switch connect.CodeOf(err) {
+		case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeInternal, connect.CodeUnknown:
+			down = true
+		}
+	}
+	a.swDown.Store(down)
+	return !down
 }
 
 func (a *App) statusRoutes(mux *http.ServeMux, sub *static.Files) {

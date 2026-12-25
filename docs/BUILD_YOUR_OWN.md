@@ -35,6 +35,21 @@ Everything outside sits behind an interface, so you change an adapter and not th
 | Name, logo and colours | Your own. The Agentgrid name and logo are not licensed to you | `tokens.css`, the pages in `psp/app/web`, `site/` |
 | Every demo secret, token and account | Your own. See `.env.example` | `platform/compose`, `platform/config` |
 
+## A database that sleeps
+
+Some hosted databases bill by the hour and sleep when nobody asks them anything. For a small installation with one copy of each service, set:
+
+```sh
+SWITCH_IDLE_INTERVAL=1h
+SETTLEMENT_CHECK=1h      # a settlement cycle may close up to an hour late
+RECON_INTERVAL=1h
+DISPUTE_SWEEP=1h         # each dispute has its own timer; this is the safety net
+SHOPRECON_INTERVAL=1h
+MONITOR_INTERVAL=        # off: no incidents are opened
+```
+
+Leave `PSP_HA` off, and do not have metrics collected: both ask the database all the time. The first payment after a sleep waits for the database to wake. With several copies of the switch keep the default of 5 s (ADR-111).
+
 ## Rules to keep
 
 Break one of these and money is lost or made up:

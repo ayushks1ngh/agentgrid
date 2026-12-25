@@ -10,6 +10,8 @@ switch-gateway, txn-orchestrator, vpa-mapper, routing-service, risk-limits, key-
 
 **Limits and metrics (ADR-107).** Each switch process caps payments in progress and refuses more before recording anything; a bank that is overloaded or silent gets no new payments, and recovery ignores both limits. A state change and its event are one SQL statement, and the relay sends events in batches. `METRICS_ADDR` gives the switch and the PSP a private port with Prometheus metrics (`core/metrics`).
 
+**Idle (ADR-111).** The switch's background loops share one pace (`core/idle`): often while things happen, every `SWITCH_IDLE_INTERVAL` once nothing has for three minutes, and at once after the next write.
+
 ## PSP layer
 psp-gateway, device-binding, vpa-service, account-linking, psp-txn-service.
 

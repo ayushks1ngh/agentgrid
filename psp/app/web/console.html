@@ -191,6 +191,8 @@
   #pal-list li[aria-selected=true] { background: var(--accent-soft); color: var(--accent); }
   #pal-list li small { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .pal-foot { padding: 8px 14px 12px; margin: 0; border-top: 1px solid var(--line); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .summary + .quickbar, .summary + .scroll { margin-top: 14px; }
+  input[type=range] { accent-color: var(--accent); }
   .quickbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .quickbar input { flex: 1 1 220px; min-height: 40px; padding: 8px 12px; }
   .quickbar button { min-height: 40px; }
@@ -351,6 +353,7 @@
 
   /* Ask AI panel */
   .ask-launch { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--muted); font: 14px var(--font-body); text-align: left; cursor: pointer; }
+  .ask-launch { margin-bottom: 12px; }
   .ask-launch span { flex: 1; }
   .ask-launch:hover { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--ink); }
   .ask-launch .tb-ic { color: var(--accent); }

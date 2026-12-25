@@ -17,8 +17,10 @@ const PAGES = [
   { name: "services", path: () => "/services", ready: "#bills" },
   { name: "merchant counter", path: () => "/merchant", ready: "#oform" },
   { name: "docs", path: () => "/docs", ready: "#nav a" },
-  { name: "status", path: () => "/status", ready: "text=/All systems|Some parts|degraded|working/i" },
+  { name: "status", path: () => "/status", ready: "text=The payment network is not answering" },
   { name: "changelog", path: () => "/changelog", ready: "h1" },
+  { name: "apps", path: () => "/apps", ready: "text=No apps are listed yet" },
+  { name: "not found", path: () => "/nope", ready: "text=There is no page here" },
   { name: "login", path: () => "/login", ready: "form" },
   { name: "checkout", path: s => s.checkout, ready: "text=₹499.00" },
   { name: "invoice", path: s => s.invoice, ready: "text=INV/" },
@@ -70,6 +72,12 @@ for (const p of PAGES) {
   });
 }
 
+test("the login page says nothing until something is tried", async ({ page }) => {
+  await page.goto("/login");
+  await page.waitForTimeout(1000); // the passkey offer is made and, in this browser, refused
+  await expect(page.locator("#in-msg")).toHaveText("");
+});
+
 test("every page is dark, with no theme switch (ADR-097)", async ({ page }) => {
   await page.goto("/app");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -89,6 +97,7 @@ test("a signed-in shop's console draws every section", async ({ page }, info) =>
   for (const tab of tabs) {
     await page.evaluate(t => { location.hash = t; }, tab);
     await expect(page.locator(`section#${tab}`)).toBeVisible();
+    await expect(page.locator(`#tabs [data-tab=${tab}]`), "the menu shows where you are").toBeInViewport();
     await checkLayout(page);
   }
   expect(problems).toEqual([]);

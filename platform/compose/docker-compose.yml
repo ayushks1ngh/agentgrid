@@ -17,6 +17,7 @@ services:
     environment:
       SWITCH_ADDR: ":8080"
       SWITCH_CELL: "1"
+      SWITCH_IDLE_INTERVAL: "${SWITCH_IDLE_INTERVAL:-5s}"
       SWITCH_LEG_TIMEOUT: "2s"
       # Empty uses the built-in limits (ADR-107).
       SWITCH_MAX_IN_FLIGHT: "${SWITCH_MAX_IN_FLIGHT:-}"
@@ -69,7 +70,11 @@ services:
       # Incidents and runbooks (ADR-027). Restarting is not configured in Compose,
       # so a restart runbook fails with a clear message; on Kubernetes set
       # RESTART_KUBECTL_NAMESPACE where kubectl is available.
-      MONITOR_INTERVAL: "${MONITOR_INTERVAL:-15s}"
+      MONITOR_INTERVAL: "${MONITOR_INTERVAL-15s}" # empty turns it off
+      SHOPRECON_INTERVAL: "${SHOPRECON_INTERVAL:-5m}"
+      SETTLEMENT_CHECK: "${SETTLEMENT_CHECK:-1m}"
+      RECON_INTERVAL: "${RECON_INTERVAL:-10m}"
+      DISPUTE_SWEEP: "${DISPUTE_SWEEP:-5m}"
       RUNBOOKS_PATH: "/config/runbooks.json"
       # Bank onboarding (ADR-028): approved packages are written here, nothing is registered live.
       # Autonomy control (ADR-030): off unless an interval is set. Even then nothing is

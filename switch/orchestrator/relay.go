@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ayushks1ngh/npci/core/eventbus"
+	"github.com/ayushks1ngh/npci/core/idle"
 	"github.com/ayushks1ngh/npci/core/metrics"
 	"google.golang.org/protobuf/proto"
 )
@@ -24,6 +25,8 @@ type Relay struct {
 	Lock func(ctx context.Context) (release func(), ok bool, err error)
 	// Sent counts relayed events; it may be nil.
 	Sent *metrics.Counter
+	// Pace, when set, makes Run look rarely while nothing happens.
+	Pace *idle.Pacer
 }
 
 // Flush publishes one batch of pending events together and marks those the bus
@@ -80,21 +83,17 @@ func (r *Relay) Flush(ctx context.Context) (int, error) {
 
 // Run flushes every interval until ctx ends.
 func (r *Relay) Run(ctx context.Context, interval time.Duration) {
-	t := time.NewTicker(interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			for {
-				n, err := r.Flush(ctx)
-				if err != nil && r.Log != nil {
-					r.Log.Warn("outbox relay", "err", err.Error())
-				}
-				if n == 0 || err != nil {
-					break
-				}
+	for r.Pace.Wait(ctx, interval) {
+		for {
+			n, err := r.Flush(ctx)
+			if err != nil && r.Log != nil {
+				r.Log.Warn("outbox relay", "err", err.Error())
+			}
+			if n > 0 || err != nil {
+				r.Pace.Touch()
+			}
+			if n == 0 || err != nil {
+				break
 			}
 		}
 	}

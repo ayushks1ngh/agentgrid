@@ -9,6 +9,7 @@ import (
 	"time"
 
 	openupiv1 "github.com/ayushks1ngh/npci/api/gen/openupi/v1"
+	"github.com/ayushks1ngh/npci/core/idle"
 	"github.com/ayushks1ngh/npci/core/trace"
 	"github.com/ayushks1ngh/npci/core/txnid"
 	"github.com/ayushks1ngh/npci/core/txnstate"
@@ -48,6 +49,7 @@ type Orchestrator struct {
 	attended  sync.Map // txn id -> true: attention already raised by this process
 
 	gate *admission
+	pace *idle.Pacer // nil: background work always looks at its own interval
 	m    instruments
 }
 

@@ -25,10 +25,21 @@ import (
 var migrations embed.FS
 
 // Store implements orchestrator.Store and orchestrator.Outbox.
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool *pgxpool.Pool
+	// Wrote, when set, is called after every try to change a payment, a collect or a mandate,
+	// also a failed one, whose outcome may not be known.
+	Wrote func()
+}
 
 // New wraps a pool. Call Migrate once before use.
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+
+func (s *Store) wrote() {
+	if s.Wrote != nil {
+		s.Wrote()
+	}
+}
 
 // ConnectTimeout is how long Connect keeps trying before it gives up. On
 // Kubernetes a service often starts before its database accepts connections;
@@ -172,6 +183,7 @@ func scan(row pgx.Row) (*orchestrator.Txn, error) {
 }
 
 func (s *Store) Create(ctx context.Context, t *orchestrator.Txn) (*orchestrator.Txn, bool, error) {
+	defer s.wrote()
 	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO txn (id, pay_msg_id, state, code, payer_vpa, payee_vpa, amount_minor, currency,
 			payer_bank, payer_ref, payer_name, payee_bank, payee_ref, payee_name,
@@ -199,6 +211,7 @@ func (s *Store) Get(ctx context.Context, id txnid.ID) (*orchestrator.Txn, error)
 // (ADR-107). The insert reads from the update: no row updated, no event written,
 // and Postgres commits both or neither.
 func (s *Store) Save(ctx context.Context, t *orchestrator.Txn, ev orchestrator.Event) error {
+	defer s.wrote()
 	tag, err := s.pool.Exec(ctx, `
 		WITH saved AS (
 			UPDATE txn SET state=$2, code=$3, amount_minor=$4, currency=$5,

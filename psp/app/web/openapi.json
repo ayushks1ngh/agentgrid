@@ -2547,7 +2547,7 @@
     "tags": [
      "Webhooks"
     ],
-    "summary": "Stream test-mode webhooks (server-sent events), for openupi listen",
+    "summary": "Stream test-mode webhooks (server-sent events), for agentgrid listen",
     "description": "Test keys only. Each event carries the webhook's event, deliveryId, timestamp, signature (X-Gateway-Signature-V2) and raw body, signed as the gateway signs deliveries. Live webhooks never go here.",
     "responses": {
      "200": {

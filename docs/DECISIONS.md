@@ -1570,3 +1570,19 @@ The tests never restarted with such an order. Found while adding rule fields (AD
 - **The Kubernetes banks keep a journal** on a volume of their own, and an update stops the old process first.
 
 **Consequences.** A bank is away for a few seconds during its update; payments in that time are declined or DEEMED, as with any bank that is away. **Not changed:** idle services still query the database all the time. Finding a stuck payment quickly needs that, so a database billed by the hour will not sleep. `SWITCH_RELAY_INTERVAL` and `SWITCH_RESUME_INTERVAL` make it less.
+
+## ADR-111 A quiet network lets its database sleep, and the status page asks the switch
+**Status:** accepted, 2026-12-25. Closes the gap left by ADR-108 and ADR-110.
+
+**Context.** An idle switch asked its database about 960 times a minute, nearly all of it the relay looking for events every 200 ms. A database billed by the hour never slept. The status page did not ask the switch anything, and said "All systems working" with no switch running. A pass over every page in a browser also found four of the back office's twelve sections broken on a new installation.
+
+**Decision.**
+- **One pace for the switch's background work** (`core/idle`). It looks as often as before while things happen. After three minutes with nothing written and no payment in doubt it looks every `SWITCH_IDLE_INTERVAL` (default 5 s). The next write brings every loop back at once. A payment in doubt, a PSP still to be told, or an error counts as something happening.
+- **A process always starts awake,** so what a crash left behind is found as quickly as before.
+- **The back office's timers were already settings.** They are now in Compose and documented; "A database that sleeps" in `BUILD_YOUR_OWN.md` lists all of them.
+- **The status page asks the switch** about a payment that does not exist, at most every ten seconds and only when somebody looks. "Not found" means it works, down to its database.
+- **An empty list is `[]`, never `null`,** in every answer of the back office.
+
+**Measured** in Compose, by counting statements in the Postgres log: 960 a minute before; about 130 with the defaults; none in five and a half minutes with the sleeping settings, and a payment after the switch had gone quiet succeeded and its events were relayed.
+
+**Consequences.** With several replicas and a long interval, what one replica leaves undone when it dies waits for another's next look: up to `SWITCH_IDLE_INTERVAL`, unless a payment comes first. Keep the default there. A request that is only a read does not wake the loops, and need not. Reading metrics, the incident monitor and `PSP_HA` each ask the database all the time, so none of them fits a database that should sleep.

@@ -23,6 +23,7 @@ import (
 	"github.com/ayushks1ngh/npci/core/audit"
 	"github.com/ayushks1ngh/npci/core/eventbus"
 	"github.com/ayushks1ngh/npci/core/graceful"
+	"github.com/ayushks1ngh/npci/core/idle"
 	"github.com/ayushks1ngh/npci/core/metrics"
 	"github.com/ayushks1ngh/npci/core/risk"
 	"github.com/ayushks1ngh/npci/core/txnid"
@@ -163,6 +164,34 @@ func main() {
 		store, outbox = ms, ms
 	}
 
+	// SWITCH_ABANDON_AFTER: a transaction left mid-payment this long is one whose switch process died
+	// (ADR-019). It must be well above the longest a payment can take, which is
+	// several bank legs, or a slow but living payment would be taken over.
+	abandonAfter, err := time.ParseDuration(env("SWITCH_ABANDON_AFTER", "30s"))
+	if err != nil {
+		fatal(log, "SWITCH_ABANDON_AFTER", err)
+	}
+	if abandonAfter < 6*legTimeout {
+		fatal(log, "SWITCH_ABANDON_AFTER", fmt.Errorf("%s is too short for a leg timeout of %s: a slow payment would be taken over while it is still running; use at least %s", abandonAfter, legTimeout, 6*legTimeout))
+	}
+	resumeAge, err := time.ParseDuration(env("SWITCH_RESUME_MIN_AGE", "10s"))
+	if err != nil {
+		fatal(log, "SWITCH_RESUME_MIN_AGE", err)
+	}
+	// Once nothing has been written for some minutes and no payment is in doubt, background work
+	// looks at the database only every SWITCH_IDLE_INTERVAL; the next write brings it back at once
+	// (ADR-111). What a write by another replica leaves undone, if that replica dies, waits as long.
+	restEvery, err := time.ParseDuration(env("SWITCH_IDLE_INTERVAL", "5s"))
+	if err != nil || restEvery < 0 {
+		fatal(log, "SWITCH_IDLE_INTERVAL", errors.New("want a duration such as 5s or 1h"))
+	}
+	var pace *idle.Pacer
+	if pg != nil {
+		// Longer than anything a sweep waits for before it acts, including a collect's approval (2 minutes).
+		pace = idle.New(restEvery, max(3*time.Minute, 2*abandonAfter, 2*resumeAge))
+		pg.Wrote = pace.Touch
+	}
+
 	// KAFKA_BROKERS selects Kafka; without it events stay on an in-process bus,
 	// which is only useful for a single-process demo.
 	var bus eventbus.Publisher = eventbus.NewMemory()
@@ -180,7 +209,7 @@ func main() {
 	}
 	// With Postgres, replicas share one outbox. A lock lets one relay at a time
 	// publish, so each event goes out once instead of once per replica.
-	relay := &orchestrator.Relay{Outbox: outbox, Bus: bus, Log: log,
+	relay := &orchestrator.Relay{Outbox: outbox, Bus: bus, Log: log, Pace: pace,
 		Sent: reg.Counter("switch_events_relayed_total", "Events sent from the outbox to the bus.")}
 	if pg != nil {
 		relay.Lock = pg.RelayLock
@@ -221,17 +250,10 @@ func main() {
 			counter := pg.RiskCounter()
 			engine.WithCounter(counter, timeout, policy)
 			go func() { // forget payers who stopped coming
-				t := time.NewTicker(time.Minute)
-				defer t.Stop()
-				for {
-					select {
-					case <-ctx.Done():
-						return
-					case <-t.C:
-						keep := max(2*engine.MaxWindow(), time.Hour)
-						if _, err := counter.Prune(ctx, time.Now().Add(-keep)); err != nil {
-							log.Warn("prune risk attempts", "err", err.Error())
-						}
+				for pace.Wait(ctx, time.Minute) {
+					keep := max(2*engine.MaxWindow(), time.Hour)
+					if _, err := counter.Prune(ctx, time.Now().Add(-keep)); err != nil {
+						log.Warn("prune risk attempts", "err", err.Error())
 					}
 				}
 			}()
@@ -307,20 +329,7 @@ func main() {
 	if err != nil {
 		fatal(log, "SWITCH_RESUME_INTERVAL", err)
 	}
-	resumeAge, err := time.ParseDuration(env("SWITCH_RESUME_MIN_AGE", "10s"))
-	if err != nil {
-		fatal(log, "SWITCH_RESUME_MIN_AGE", err)
-	}
-	// A transaction left mid-payment this long is one whose switch process died
-	// (ADR-019). It must be well above the longest a payment can take, which is
-	// several bank legs, or a slow but living payment would be taken over.
-	abandonAfter, err := time.ParseDuration(env("SWITCH_ABANDON_AFTER", "30s"))
-	if err != nil {
-		fatal(log, "SWITCH_ABANDON_AFTER", err)
-	}
-	if abandonAfter < 6*legTimeout {
-		fatal(log, "SWITCH_ABANDON_AFTER", fmt.Errorf("%s is too short for a leg timeout of %s: a slow payment would be taken over while it is still running; use at least %s", abandonAfter, legTimeout, 6*legTimeout))
-	}
+	o.SetPace(pace)
 	go o.RunResumer(ctx, resumeEvery, resumeAge, abandonAfter, 500, log)
 
 	// Collect requests: SWITCH_PSPS maps a VPA handle to the PSP serving it
@@ -371,23 +380,20 @@ func main() {
 	mandates := mandate.New(mandate.Config{Cell: txnid.Cell(cell), ParticipantID: env("SWITCH_ID", "switch-1"), RespondWithin: mandateRespond},
 		mandateStore, vpas, banks, o, connectx.NewPSPNotifier(signing.Client("", "psp"), pspURLs, pspOpts...), handles, nil, log)
 	go func() {
-		t := time.NewTicker(5 * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if exp, again, err := collects.Sweep(ctx); err != nil {
-					log.Warn("collect sweep", "err", err.Error())
-				} else if exp+again > 0 {
-					log.Info("collect sweep", "expired", exp, "renotified", again)
-				}
-				if exp, again, err := mandates.Sweep(ctx); err != nil {
-					log.Warn("mandate sweep", "err", err.Error())
-				} else if exp+again > 0 {
-					log.Info("mandate sweep", "expired", exp, "renotified", again)
-				}
+		for pace.Wait(ctx, 5*time.Second) {
+			if exp, again, err := collects.Sweep(ctx); err != nil {
+				pace.Touch()
+				log.Warn("collect sweep", "err", err.Error())
+			} else if exp+again > 0 {
+				pace.Touch() // a PSP still to be told is tried again soon
+				log.Info("collect sweep", "expired", exp, "renotified", again)
+			}
+			if exp, again, err := mandates.Sweep(ctx); err != nil {
+				pace.Touch()
+				log.Warn("mandate sweep", "err", err.Error())
+			} else if exp+again > 0 {
+				pace.Touch()
+				log.Info("mandate sweep", "expired", exp, "renotified", again)
 			}
 		}
 	}()

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -196,6 +197,9 @@ func user(r *http.Request) string {
 
 func send(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	if s := reflect.ValueOf(v); s.Kind() == reflect.Slice && s.IsNil() {
+		v = []struct{}{} // an empty list is [], not null, whatever the store returned
+	}
 	json.NewEncoder(w).Encode(v)
 }
 

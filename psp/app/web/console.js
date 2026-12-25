@@ -45,7 +45,10 @@ $("out").onclick = async () => { try { await fetch("/auth/logout", { method: "PO
 const loaders = { rules: loadRules, brand: loadBrand, orders: loadOrders, links: loadLinks, hooks: loadHooks, shopqr: loadShopQR, settings: loadKeys, catalog: loadCatalog, invoices: loadInvoices, subs: loadSubs, reports: loadStatement, splits: loadSplits, disputes: loadDisputes, books: loadBooks, team: loadTeam, security: loadSecurity, profile: loadProfile, activate: loadActivate };
 function show(tab) {
   for (const t of Object.keys(loaders)) $(t).classList.toggle("hidden", t !== tab);
-  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab));
+  document.querySelectorAll("#tabs button").forEach(b => {
+    b.setAttribute("aria-selected", b.dataset.tab === tab);
+    if (b.dataset.tab === tab) b.scrollIntoView({ block: "nearest", inline: "center" }); // the menu scrolls: on a phone sideways
+  });
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   act(loaders[tab]);
 }

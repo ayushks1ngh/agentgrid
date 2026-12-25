@@ -53,6 +53,7 @@ func nullTime(t time.Time) *time.Time {
 }
 
 func (c *MandateStore) Create(ctx context.Context, m mandate.Mandate) (mandate.Mandate, bool, error) {
+	defer c.s.wrote()
 	tag, err := c.s.pool.Exec(ctx,
 		`INSERT INTO mandate (`+mandateCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		 ON CONFLICT (id) DO NOTHING`,
@@ -79,6 +80,7 @@ func (c *MandateStore) Get(ctx context.Context, id string) (mandate.Mandate, err
 // Transition locks the row, so of two callers racing to leave the same state
 // exactly one applies its change.
 func (c *MandateStore) Transition(ctx context.Context, id string, from mandate.State, change func(*mandate.Mandate)) (mandate.Mandate, bool, error) {
+	defer c.s.wrote()
 	tx, err := c.s.pool.Begin(ctx)
 	if err != nil {
 		return mandate.Mandate{}, false, err

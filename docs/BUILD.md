@@ -122,6 +122,7 @@ Every change an agent wants is a proposal. A person approves, or the autonomy ga
 - [x] P9.1 Cheap speed and sight: one-statement state changes, a batched relay, admission control, metrics (ADR-107).
 - [x] P9.2 The PSP runs as several copies: one leads, the others take over in seconds with nothing lost, and updates need no outage; one slow shop delays nobody (ADR-109, which replaces the row-by-row plan of ADR-104).
 - [x] P9.2b Services finish open requests before stopping; waiting notifications, bank ledgers on Kubernetes and back-office metrics (ADR-110).
+- [x] P9.2c An idle network leaves its database alone; the status page asks the switch; every page looked at in a browser and what was broken fixed (ADR-111).
 - [x] P9.3 Apache-2.0 for the whole repository, `docs/BUILD_YOUR_OWN.md`, `CONTRIBUTING.md` (ADR-106).
 - [x] P9.4 The repository is public, from one clean commit (2026-12-25).
 - P9.5 Dropped 2026-12-25: the hosted deployment was shut down (ADR-108).

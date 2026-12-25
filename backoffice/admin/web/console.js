@@ -59,7 +59,7 @@ const tabs = {
       pane.scrollIntoView({ block: "nearest" });
     };
     await load();
-    return [el("div", { class: "row" }, state, el("label", { for: "tx-agents" }, agentsOnly, " AI agent payments only"), el("button", { onclick: () => act(load, () => {}) }, "Filter")), box, pane];
+    return [el("div", { class: "row" }, state, el("label", { for: "tx-agents", style: "display:flex;align-items:center" }, agentsOnly, " AI agent payments only"), el("button", { onclick: () => act(load, () => {}) }, "Filter")), box, pane];
   },
   async Exceptions() {
     const box = el("div"); const load = async () => box.replaceChildren(table([
@@ -165,13 +165,13 @@ const tabs = {
     const cur = await api("GET", "/api/risk/rules").catch((e) => ({ error: e.message }));
     if (cur.error) return [el("p", { class: "err" }, cur.error)];
     const result = el("div");
-    const box = el("textarea", { rows: 12, cols: 80, spellcheck: "false" }); box.value = JSON.stringify(JSON.parse(cur.raw), null, 2);
-    const list = (title, rows) => rows.length ? [el("h3", {}, title), table([["Txn", (r) => el("code", {}, r.txnId)], ["Amount", (r) => money(r.amount), 1],
+    const box = el("textarea", { rows: 12, cols: 80, spellcheck: "false" }); box.value = JSON.stringify(cur.raw, null, 2);
+    const list = (title, rows) => rows && rows.length ? [el("h3", {}, title), table([["Txn", (r) => el("code", {}, r.txnId)], ["Amount", (r) => money(r.amount), 1],
       ["Now", (r) => r.before], ["Would be", (r) => r.after], ["Rule", (r) => r.rule]], rows)] : [];
     const run = async () => {
       let proposed; try { proposed = JSON.parse(box.value); } catch (e) { throw new Error("That is not valid JSON: " + e.message); }
       const r = await api("POST", "/api/risk/backtest", { rules: proposed });
-      const skip = (label, ids) => ids.length ? el("p", { class: "mut" }, `${label} not replayed (need VPAs or velocity): ${ids.join(", ")}`) : "";
+      const skip = (label, ids) => ids && ids.length ? el("p", { class: "mut" }, `${label} not replayed (need VPAs or velocity): ${ids.join(", ")}`) : "";
       result.replaceChildren(
         el("div", { class: "cards" },
           el("div", { class: "card" }, el("b", {}, String(r.replayed)), "payments replayed"),

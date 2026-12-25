@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -114,13 +115,15 @@ type App struct {
 	streams         hookStreams   // test webhooks for `agentgrid listen` (ADR-062)
 	reqlog          requestLog    // keyed API calls per shop (ADR-063)
 	notices         statusNotices // the operator's words on the status page (ADR-063)
-	brands          brandStore    // each shop's own look and receipt (ADR-066)
-	domains         domainStore   // each shop's own address for its customer pages (ADR-066)
-	rails           []Rail        // ways money moves besides UPI (ADR-069)
-	rules           ruleStore     // shops' "when this, then that" rules (ADR-070)
-	apps            appStore      // third-party apps and where they are installed (ADR-071)
-	followDismissed dismissed     // follow-ups a person dismissed (ADR-073)
-	mcpOnce         sync.Once     // the merchant MCP server (ADR-077)
+	swSeen          atomic.Int64  // when the status page last asked the switch, and what it found
+	swDown          atomic.Bool
+	brands          brandStore  // each shop's own look and receipt (ADR-066)
+	domains         domainStore // each shop's own address for its customer pages (ADR-066)
+	rails           []Rail      // ways money moves besides UPI (ADR-069)
+	rules           ruleStore   // shops' "when this, then that" rules (ADR-070)
+	apps            appStore    // third-party apps and where they are installed (ADR-071)
+	followDismissed dismissed   // follow-ups a person dismissed (ADR-073)
+	mcpOnce         sync.Once   // the merchant MCP server (ADR-077)
 	mcpSrv          *mcp.Server
 	mcpAudit        shopAudit
 	agents          agentStore             // AI agents payers let spend from a reserve (ADR-087)
@@ -619,7 +622,7 @@ func (a *App) UIHandler() http.Handler {
 func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
 	sub := webFiles()
-	mux.Handle("/", sub)
+	mux.Handle("/", orNotFound(sub))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		if a.cfg.HomeURL != "" {
 			http.Redirect(w, r, a.cfg.HomeURL, http.StatusFound)

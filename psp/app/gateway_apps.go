@@ -372,17 +372,13 @@ func publicApp(r AppReg, owner string) map[string]any {
 	return map[string]any{"id": r.ID, "name": r.Name, "description": r.Description, "homepage": r.Homepage, "scopes": r.Scopes, "by": owner, "webhooks": r.WebhookURL != ""}
 }
 
-const consentPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Allow %[1]s? · Agentgrid</title>
-<style>body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f4fa;color:#14172b;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}
-@media (prefers-color-scheme:dark){body{background:#0c0e19;color:#eceefb}.card{background:#151929!important;border-color:#272d48!important}.muted{color:#9aa1c4!important}}
-.card{background:#fff;border:1px solid #e2e5f1;border-radius:16px;padding:24px;max-width:440px;width:100%%;box-sizing:border-box}h1{font-size:20px;margin:0 0 6px}.muted{color:#5b6280;font-size:13px}
-ul{padding-left:20px}li{margin:6px 0}.row{display:flex;gap:10px;margin-top:18px}button{flex:1;min-height:46px;border-radius:12px;font:inherit;font-weight:600;cursor:pointer;border:1px solid #e2e5f1;background:transparent;color:inherit}
-button.ok{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border:0}</style></head><body><main class="card">
+// consentPage is what an owner sees before an app gets into their shop. pageShell draws it.
+const consentPage = `<main class="card mid">
 <h1>Allow %[1]s to use your shop?</h1><p class="muted">%[2]s<br>Made by %[3]s. Signed in as %[4]s for shop %[5]s.</p>
 <p>It will be able to:</p><ul>%[6]s</ul>%[7]s
 <p class="muted">It never gets your password, PIN or keys, and cannot manage keys, settings or people. Remove it any time under API keys → Apps.</p>
 <form method="post" action="/oauth/authorize"><input type="hidden" name="q" value="%[8]s"><input type="hidden" name="csrf" value="%[9]s">
-<div class="row"><button type="submit" name="decision" value="deny">Cancel</button><button class="ok" type="submit" name="decision" value="allow">Allow</button></div></form></main></body></html>`
+<div class="row"><button type="submit" name="decision" value="deny">Cancel</button><button class="ok" type="submit" name="decision" value="allow">Allow</button></div></form></main>`
 
 func (a *App) appRoutes(mux *http.ServeMux, auth func(http.ResponseWriter, *http.Request) (Merchant, bool)) {
 	// Developers: register and list their apps.
@@ -475,15 +471,15 @@ func (a *App) appRoutes(mux *http.ServeMux, auth func(http.ResponseWriter, *http
 			// With no-referrer, Chrome sends "Origin: null" on the form's POST; same-origin keeps the real one.
 			w.Header().Set("Referrer-Policy", "same-origin")
 			if u, perr := url.Parse(ar.redirect); perr == nil {
-				w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' "+u.Scheme+"://"+u.Host)
+				w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self' "+u.Scheme+"://"+u.Host)
 			}
 		}
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest) // shown here, never sent to an unregistered address
+			messagePage(w, http.StatusBadRequest, "This app cannot be added", err.Error()) // shown here, never sent to an unregistered address
 			return
 		}
 		if au == nil {
-			http.Error(w, "sign-in is not set up on this server", http.StatusServiceUnavailable)
+			messagePage(w, http.StatusServiceUnavailable, "This app cannot be added", "sign-in is not set up on this server")
 			return
 		}
 		sess, ok := au.FromRequest(r)
@@ -492,12 +488,12 @@ func (a *App) appRoutes(mux *http.ServeMux, auth func(http.ResponseWriter, *http
 			return
 		}
 		if sess.Role != "owner" && sess.Role != "admin" && sess.Role != "" {
-			http.Error(w, "only an owner or admin can add an app to the shop", http.StatusForbidden)
+			messagePage(w, http.StatusForbidden, "Ask an owner", "only an owner or admin can add an app to the shop")
 			return
 		}
 		m, ok := a.merchant(sess.ShopID)
 		if !ok {
-			http.Error(w, "unknown shop", http.StatusForbidden)
+			messagePage(w, http.StatusForbidden, "This app cannot be added", "unknown shop")
 			return
 		}
 		owner := ar.app.OwnerShop
@@ -516,8 +512,8 @@ func (a *App) appRoutes(mux *http.ServeMux, auth func(http.ResponseWriter, *http
 		if desc == "" {
 			desc = "No description."
 		}
-		fmt.Fprintf(w, consentPage, html.EscapeString(ar.app.Name), html.EscapeString(desc), html.EscapeString(owner), html.EscapeString(sess.Email),
-			html.EscapeString(m.Name), items.String(), hooks, html.EscapeString(r.URL.RawQuery), html.EscapeString(sess.CSRF))
+		writePage(w, http.StatusOK, "Allow "+ar.app.Name+"?", fmt.Sprintf(consentPage, html.EscapeString(ar.app.Name), html.EscapeString(desc), html.EscapeString(owner), html.EscapeString(sess.Email),
+			html.EscapeString(m.Name), items.String(), hooks, html.EscapeString(r.URL.RawQuery), html.EscapeString(sess.CSRF)))
 	})
 	mux.HandleFunc("POST /oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
 		pageHeaders(w)
@@ -624,8 +620,7 @@ func (a *App) appRoutes(mux *http.ServeMux, auth func(http.ResponseWriter, *http
 		if b.Len() == 0 {
 			b.WriteString(`<p class="muted">No apps are listed yet.</p>`)
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, appsPage, b.String())
+		writePage(w, http.StatusOK, "Apps", fmt.Sprintf(appsPage, b.String()))
 	})
 
 	// The operator approves an app for the listing.
@@ -666,8 +661,4 @@ func (a *App) appRoutes(mux *http.ServeMux, auth func(http.ResponseWriter, *http
 	}
 }
 
-const appsPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Apps · Agentgrid</title>
-<style>body{margin:0;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f4fa;color:#14172b;padding:24px 16px 48px}
-@media (prefers-color-scheme:dark){body{background:#0c0e19;color:#eceefb}.card{background:#151929!important;border-color:#272d48!important}.muted{color:#9aa1c4!important}}
-.wrap{max-width:760px;margin:0 auto}.card{background:#fff;border:1px solid #e2e5f1;border-radius:16px;padding:16px 20px;margin-top:14px}h1{margin:0 0 6px;font-size:26px}h2{margin:0 0 4px;font-size:17px}.muted{color:#5b6280;font-size:13px}a{color:#6366f1}</style>
-</head><body><div class="wrap"><p><a href="/">Agentgrid</a></p><h1>Apps</h1><p class="muted">Apps the operator has reviewed. An app gets only the scopes you approve when you add it, and you can remove it any time. Building one? See <a href="/docs">the API reference</a>.</p>%s</div></body></html>`
+const appsPage = `<main class="wrap"><h1>Apps</h1><p class="muted">Apps the operator has reviewed. An app gets only the scopes you approve when you add it, and you can remove it any time. Building one? See <a href="/docs">the API reference</a>.</p>%s</main>`
